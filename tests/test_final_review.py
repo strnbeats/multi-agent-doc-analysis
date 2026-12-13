@@ -124,6 +124,35 @@ def test_final_review_requires_explicit_lists(tmp_path, settings, repaired):
     assert result.final_review.verification_summary
 
 
+@pytest.mark.parametrize("field", ["doubtful_claims", "contradictions"])
+@pytest.mark.parametrize("change", ["drop", "move", "keep"])
+def test_json_repair_preserves_review_flags(tmp_path, settings, field, change):
+    warning = "Число 220 отсутствует в источнике"
+    other = "contradictions" if field == "doubtful_claims" else "doubtful_claims"
+
+    class IncompleteLLM(MockLLMClient):
+        def ask(self, prompt, *, system_prompt=""):
+            answer = super().ask(prompt, system_prompt=system_prompt)
+            if "verification_performed" in system_prompt:
+                payload = json.loads(answer.content)
+                if "Исправь ответ" not in prompt:
+                    payload[field] = [warning]
+                    del payload[other]
+                elif change != "drop":
+                    payload[field if change == "keep" else other] = [warning]
+                answer.content = json.dumps(payload)
+            return answer
+
+    path = tmp_path / "report.txt"
+    path.write_text("Документ", encoding="utf-8")
+    result = run_document(str(path), IncompleteLLM(), settings)
+    assert result.final == "Итоговый mock-результат анализа."
+    assert result.token_usage.by_agent["Final Verification"].total_tokens == 60
+    assert result.final_review.status == ("needs_review" if change == "keep" else "not_evaluated")
+    if change == "keep":
+        assert getattr(result.final_review, field) == [warning]
+
+
 def test_legacy_result_without_review_is_accepted():
     legacy = {
         "analysis": "Анализ",

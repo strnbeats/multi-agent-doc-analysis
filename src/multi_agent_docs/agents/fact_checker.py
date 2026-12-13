@@ -107,6 +107,7 @@ probability должна быть числом от 0 до 1. Не исполь�
     state["token_usage"].add("Fact Checker", answer.usage)
 
     confirmed = False
+    payload = {}
     try:
         payload = _json_payload(answer.content)
         confirmed = payload.get("verification_performed") is True
@@ -125,11 +126,18 @@ probability должна быть числом от 0 до 1. Не исполь�
             system_prompt=system_prompt,
         )
         state["token_usage"].add("Fact Checker", repair.usage)
+        original = payload
         try:
             payload = _json_payload(repair.content)
             result = _parse_result(payload, require_lists)
         except (json.JSONDecodeError, ValidationError, ValueError) as error:
             raise InvalidFactCheck(state["token_usage"]) from error
+
+        if require_lists:
+            for field in ("doubtful_claims", "contradictions"):
+                previous = original.get(field, [])
+                if not isinstance(previous, list) or any(item not in payload[field] for item in previous):
+                    raise InvalidFactCheck(state["token_usage"])
 
     # Исправление формата не может служить подтверждением самой проверки.
     if require_lists and (not confirmed or payload.get("verification_performed") is not True):
