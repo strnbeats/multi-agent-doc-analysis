@@ -37,7 +37,9 @@ def prepare_sources(state: SourceInput) -> SourceOutput:
 @agent_node("verify_final")
 def verify_final(state: FinalVerificationInput) -> FinalVerificationOutput:
     review_state = dict(state)
-    review_state["text"] = state["source_chunks"][0]["text"]
+    review_state["text"] = "\n\n".join(
+        f'[{chunk["chunk_id"]}]\n{chunk["text"]}' for chunk in state["source_chunks"]
+    )
     # Сводка проверена отдельно. Её ошибки нельзя приписывать отчёту.
     review_state.pop("summary", None)
     review_state["analysis"] = (

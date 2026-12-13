@@ -27,7 +27,7 @@ def run_document(
     llm = RetryingLLM(llm)
     metadata = get_document_metadata(file_path)
     text = load_document(file_path)
-    count_document_tokens(text, llm, settings.max_document_tokens)
+    source_tokens = count_document_tokens(text, llm, settings.max_document_tokens)
     chunks = split_document(
         text,
         llm,
@@ -62,7 +62,12 @@ def run_document(
         initial_state,
         config={
             "recursion_limit": max(25, len(chunks) + 10),
-            "configurable": {"final_repair_enabled": settings.final_repair_enabled},
+            "configurable": {
+                "final_repair_enabled": settings.final_repair_enabled,
+                "source_tokens": source_tokens,
+                # Запас на инструкции, служебные поля и ответ модели.
+                "review_budget": settings.final_review_context_tokens - 4096,
+            },
         },
     )
     review = result.get("final_review")

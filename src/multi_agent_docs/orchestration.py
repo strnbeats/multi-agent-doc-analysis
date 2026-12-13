@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 import json
 import re
 from typing import Any, Dict, Iterable, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .errors import LLMError, PipelineError
+from .errors import DocumentTooLargeError, LLMError, PipelineError
 from .graph import mark_needs_review, mark_no_flags, route_review, verify_final
+from .ingestion.chunking import count_document_tokens
 from .models import DocumentMetadata, FactCheckResult, TokenUsage
 
 
@@ -206,10 +208,77 @@ def _check_report(result, sources, final):
     return mark(checked)["final_review"]
 
 
+def _select_sources(chunks: list[DocumentChunk], final: str, budget: int):
+    """Выбрать до четырёх фрагментов, включая разные версии одного утверждения."""
+    claims = re.split(r"(?<=[.!?])\s+|\n+", final.strip())
+
+    def terms(text):
+        return set(re.findall(r"\w{3,}|\d+|\b\w{2}\b|%", text.casefold()))
+
+    available = {c["chunk_id"]: c for c in chunks if c["token_count"] <= budget}
+    indexed = {key: terms(c["text"]) for key, c in available.items()}
+    scores = Counter()
+    links = defaultdict(list)
+    for index, claim in enumerate(claims, 1):
+        words = terms(claim)
+        matches = Counter({key: len(words & tokens) for key, tokens in indexed.items()})
+        for key, score in matches.most_common(2):
+            if score:
+                scores[key] += score
+                links[key].append(str(index))
+    selected = []
+    references = []
+    for key, _ in scores.most_common():
+        item = available[key]
+        if item["token_count"] <= budget:
+            selected.append({"chunk_id": key, "text": item["text"]})
+            references.append(f"{key} — предложения {', '.join(links[key][:12])}")
+            budget -= item["token_count"]
+            if len(selected) == 4:
+                break
+    return selected, ". ".join(references)
+
+
+def _review_long_document(state, result, config):
+    options = config["configurable"]
+    llm = state["llm"]
+    budget = options["review_budget"]
+    try:
+        if budget > 0:
+            budget -= count_document_tokens(result["final"], llm, budget)
+    except DocumentTooLargeError:
+        budget = 0
+
+    if options["source_tokens"] <= budget:
+        sources = [{"chunk_id": "document", "text": state["text"]}]
+        result["final_review"] = _check_report(result, sources, result["final"])
+        _repair_report(result, sources, config)
+        return
+
+    sources, references = _select_sources(state["chunks"], result["final"], budget)
+    if not sources:
+        result["final_review"] = {
+            "status": "not_evaluated", "doubtful_claims": [], "contradictions": [],
+            "verification_summary": "Не удалось подобрать фрагменты в пределах контекста.",
+        }
+        return
+
+    instruction = (
+        "Дана только часть документа. Сопоставь утверждения с фрагментами, "
+        "укажи их идентификаторы в замечаниях. Проверь расхождения между частями. "
+        "Отсутствие сведений в выборке не доказывает ошибку отчёта.\n"
+    )
+    review = _check_report(result, sources, instruction + result["final"])
+    review["doubtful_claims"].insert(0, "Частичная проверка. Подбор по совпадениям: " + references)
+    review["status"] = "needs_review"
+    result["final_review"] = review
+
+
 def _repair_report(result, sources, config):
     """Одна правка только при проверяемом расхождении с полным исходником."""
     review = result["final_review"]
-    if review["status"] != "needs_review" or not config["configurable"].get("final_repair_enabled", True):
+    options = config["configurable"]
+    if review["status"] != "needs_review" or not options.get("final_repair_enabled", True):
         return
 
     original = result["final"]
@@ -236,6 +305,7 @@ def _repair_report(result, sources, config):
     try:
         # При исключении узел не вернёт patch с расходом полученных ответов.
         llm.received = TokenUsage()
+        count_document_tokens(prompt, llm, options["review_budget"])
         answer = llm.ask(prompt, system_prompt=(
             "Исправь только указанные ошибки итогового отчёта по исходнику. "
             "Верни полный отчёт. Сохрани верные части и все предупреждения "
@@ -255,9 +325,12 @@ def _repair_report(result, sources, config):
 
         agent = "Final Verification"
         llm.received = TokenUsage()
+        count_document_tokens(candidate, llm, options["review_budget"] - options["source_tokens"])
         checked = _check_report(result, sources, candidate)
         if checked["status"] == "no_flags":
             result.update(final=candidate, final_review=checked)
+    except DocumentTooLargeError:
+        review["verification_summary"] += " Исправление не помещается в контекст модели."
     except (LLMError, PipelineError) as error:
         # Ошибки контракта продолжают завершать задачу с ошибкой.
         if isinstance(error, PipelineError) and not isinstance(error.__cause__, ValueError):
@@ -304,15 +377,14 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
             "token_usage": usage,
         }
 
-    def synthesize_document(state: WorkflowState):
+    def synthesize_document(state: WorkflowState, config):
         synthesis_state = _agent_state(
             "", state, state["token_usage"].model_copy(deep=True)
         )
         synthesis_state["analysis"] = state["analysis"]
         synthesis_state["fact_check"] = state["fact_check"]
         result = synthesis_graph.invoke(synthesis_state)
-        # Для длинного документа отдельная проверка final ещё не реализована.
-        # Проверку по сжатому анализу нельзя выдавать за проверку по исходнику.
+        _review_long_document(state, result, config)
         return _result_fields(result)
 
     builder = StateGraph(WorkflowState)

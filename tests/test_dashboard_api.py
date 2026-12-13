@@ -152,7 +152,8 @@ def test_dashboard_uses_real_backend_pipeline(monkeypatch, settings, tmp_path):
 
 
 def test_dashboard_warns_for_unchecked_multi_chunk_report(monkeypatch, settings, tmp_path):
-    chunk_settings = replace(settings, chunk_target_tokens=8, chunk_overlap_tokens=1)
+    chunk_settings = replace(settings, chunk_target_tokens=8, chunk_overlap_tokens=1,
+                             final_review_context_tokens=4096)
     service = create_analysis_service(chunk_settings)
     monkeypatch.setattr("multi_agent_docs.main.create_analysis_service", lambda: service)
     path = tmp_path / "large.txt"
@@ -176,8 +177,8 @@ def test_dashboard_warns_for_unchecked_multi_chunk_report(monkeypatch, settings,
         view = views[-1]
         assert view.status.startswith("completed"), view
         assert view.final
-        assert view.final_review_status == "Итоговый отчёт не проверен"
-        assert view.final_review_doubtful_claims == ""
-        assert view.final_review_contradictions == ""
+        assert view.final_review_status == "not_evaluated — Итоговый отчёт не проверен"
+        assert view.final_review_doubtful_claims == "Не отмечены"
+        assert view.final_review_contradictions == "Не отмечены"
         detail = backend.get(f"/documents/{view.document_id}").json()
-        assert detail["results"]["final_review"] is None
+        assert detail["results"]["final_review"]["status"] == "not_evaluated"

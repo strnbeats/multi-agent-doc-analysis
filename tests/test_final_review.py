@@ -29,17 +29,40 @@ def test_short_pipeline_returns_final_review(tmp_path: Path, settings):
     assert result.final_review.status == "no_flags"
 
 
-def test_multi_chunk_review_is_explicitly_absent(tmp_path: Path, settings):
+@pytest.mark.parametrize("budget, status", [(100, "no_flags"), (13, "needs_review"), (1, "not_evaluated")])
+def test_multi_chunk_review_uses_original_sources(tmp_path: Path, settings, budget, status):
+    class RecordingLLM(MockLLMClient):
+        prompts = []
+
+        def ask(self, prompt, *, system_prompt=""):
+            self.prompts.append(prompt)
+            answer = super().ask(prompt, system_prompt=system_prompt)
+            if "Сформируй итоговый результат" in prompt:
+                answer.content = "Иванов доставил 30 кг."
+            return answer
+
     path = tmp_path / "large.txt"
-    path.write_text(
-        "\n\n".join(["один два три четыре"] * 8),
-        encoding="utf-8",
-    )
-    chunk_settings = replace(settings, chunk_target_tokens=8, chunk_overlap_tokens=1)
-
-    result = run_document(str(path), MockLLMClient(), chunk_settings)
-
-    assert result.final_review is None
+    source = "Иванов доставил 30 кг.\n\nВстреча в понедельник.\n\nИванов доставил 40 кг."
+    path.write_text(source, encoding="utf-8")
+    chunk_settings = replace(settings, chunk_target_tokens=8, chunk_overlap_tokens=0,
+                             final_review_context_tokens=4096 + budget)
+    llm = RecordingLLM()
+    result = run_document(str(path), llm, chunk_settings)
+    assert result.final_review.status == status
+    assert result.token_usage.total_tokens == len(llm.prompts) * 30
+    if status == "not_evaluated":
+        assert "Final Verification" not in result.token_usage.by_agent
+        return
+    assert result.token_usage.by_agent["Final Verification"].total_tokens == 30
+    prompt = llm.prompts[-1]
+    assert result.final in prompt and result.analysis not in prompt
+    if status == "no_flags":
+        assert source in prompt
+    else:
+        assert "Встреча" not in prompt
+        assert "30 кг" in prompt and "40 кг" in prompt
+        for key in ("chunk_0001", "chunk_0003"):
+            assert key in prompt and key in result.final_review.doubtful_claims[0]
 
 
 def test_legacy_result_without_review_is_accepted():
