@@ -38,7 +38,15 @@ def prepare_sources(state: SourceInput) -> SourceOutput:
 def verify_final(state: FinalVerificationInput) -> FinalVerificationOutput:
     review_state = dict(state)
     review_state["text"] = state["source_chunks"][0]["text"]
-    review_state["analysis"] = state["final"]
+    # Сводка проверена отдельно. Её ошибки нельзя приписывать отчёту.
+    review_state.pop("summary", None)
+    review_state["analysis"] = (
+        "Проверь только итоговый отчёт. В списках замечаний цитируй конкретные "
+        "ошибочные или непроверяемые утверждения отчёта. Если отчёт верно "
+        "отражает противоречия источника, опиши их только в verification_summary. "
+        "Проверь числа, даты, имена, единицы, условия и выводы.\n\n"
+        + state["final"]
+    )
     review_state["token_usage"] = TokenUsage()
 
     reviewed = fact_checker(review_state)

@@ -53,6 +53,7 @@ class RetryingLLM:
     def __init__(self, client: LLMClient):
         self.client = client
         self.retries = 0
+        self.received = None
 
     def _call(self, operation, *args, **kwargs):
         usage = TokenUsage()
@@ -69,6 +70,8 @@ class RetryingLLM:
                 if isinstance(answer, int):
                     return answer
                 usage.add("request", answer.usage)
+                if self.received is not None:
+                    self.received.add("request", answer.usage)
                 if answer.content.strip():
                     return LLMAnswer(content=answer.content, usage=usage.by_agent["request"])
                 if attempt == 2:

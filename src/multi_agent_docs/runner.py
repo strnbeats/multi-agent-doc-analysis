@@ -60,7 +60,10 @@ def run_document(
     # обрабатывает один чанк; запас покрывает подготовку и финальные узлы.
     result = document_app.invoke(
         initial_state,
-        config={"recursion_limit": max(25, len(chunks) + 10)},
+        config={
+            "recursion_limit": max(25, len(chunks) + 10),
+            "configurable": {"final_repair_enabled": settings.final_repair_enabled},
+        },
     )
     review = result.get("final_review")
     return PipelineResult(

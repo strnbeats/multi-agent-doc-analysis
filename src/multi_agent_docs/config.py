@@ -28,6 +28,7 @@ class Settings:
     gigachat_scope: str
     gigachat_model: str
     gigachat_verify_ssl: bool
+    final_repair_enabled: bool = True
 
     def __post_init__(self) -> None:
         """Проверить согласованность настроек после создания."""
@@ -45,6 +46,8 @@ class Settings:
             database_path=Path(os.getenv("DATABASE_PATH", "data/app.db")),
             upload_dir=Path(os.getenv("UPLOAD_DIR", "data/jobs")),
             max_upload_bytes=_int_setting("MAX_UPLOAD_BYTES", 100 * 1024 * 1024),
+            final_repair_enabled=os.getenv("FINAL_REPAIR_ENABLED", "true").lower()
+            in {"1", "true", "yes"},
             max_document_tokens=_int_setting("MAX_DOCUMENT_TOKENS", 250_000),
             chunk_target_tokens=_int_setting("CHUNK_TARGET_TOKENS", 8_000),
             chunk_overlap_tokens=_int_setting("CHUNK_OVERLAP_TOKENS", 300),
