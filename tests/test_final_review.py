@@ -65,6 +65,29 @@ def test_multi_chunk_review_uses_original_sources(tmp_path: Path, settings, budg
             assert key in prompt and key in result.final_review.doubtful_claims[0]
 
 
+@pytest.mark.parametrize("repaired", [True, False])
+def test_final_review_requires_explicit_lists(tmp_path, settings, repaired):
+    class IncompleteLLM(MockLLMClient):
+        def ask(self, prompt, *, system_prompt=""):
+            answer = super().ask(prompt, system_prompt=system_prompt)
+            repair = "Исправь ответ" in prompt
+            if "Верни только JSON" in prompt or (repair and not repaired):
+                payload = json.loads(answer.content)
+                payload["verification_summary"] = "Проверка не выполнена, данных недостаточно"
+                del payload["contradictions" if repair else "doubtful_claims"]
+                answer.content = json.dumps(payload)
+            return answer
+
+    path = tmp_path / "report.txt"
+    path.write_text("Документ", encoding="utf-8")
+    result = run_document(str(path), IncompleteLLM(), settings)
+    assert result.final and result.fact_check.doubtful_claims == []
+    assert result.token_usage.by_agent["Fact Checker"].total_tokens == 30
+    assert result.token_usage.by_agent["Final Verification"].total_tokens == 60
+    assert result.final_review.status == ("no_flags" if repaired else "not_evaluated")
+    assert result.final_review.verification_summary
+
+
 def test_legacy_result_without_review_is_accepted():
     legacy = {
         "analysis": "Анализ",
@@ -86,7 +109,23 @@ def test_legacy_result_without_review_is_accepted():
     assert result.final_review is None
 
 
-def test_final_review_survives_storage_and_api(monkeypatch, settings):
+@pytest.mark.parametrize("timeout", [False, True])
+def test_final_review_survives_storage_and_api(monkeypatch, settings, timeout):
+    attempts = []
+    if timeout:
+        settings = replace(settings, chunk_target_tokens=8, chunk_overlap_tokens=1)
+        ask = MockLLMClient.ask
+
+        def flaky(self, prompt, *, system_prompt=""):
+            if "Итоговый mock-результат" in prompt:
+                attempts.append(1)
+                if len(attempts) > 1:
+                    raise TimeoutError()
+                return ask(self, prompt).model_copy(update={"content": ""})
+            return ask(self, prompt, system_prompt=system_prompt)
+
+        monkeypatch.setattr(MockLLMClient, "ask", flaky)
+        monkeypatch.setattr("multi_agent_docs.llm.client.sleep", lambda delay: None)
     service = create_analysis_service(settings)
     monkeypatch.setattr(
         "multi_agent_docs.main.create_analysis_service",
@@ -120,7 +159,17 @@ def test_final_review_survives_storage_and_api(monkeypatch, settings):
 
         assert detail["status"] == "completed", detail
         review = detail["results"]["final_review"]
-        assert review["verification_summary"] == "Mock-проверка завершена"
+        if timeout:
+            assert len(attempts) == 3 and review["status"] == "not_evaluated"
+            assert "недоступна" in review["verification_summary"]
+            assert detail["results"]["final"].startswith("Итоговый mock")
+            assert detail["results"]["fact_check"]["neuroslop"]["probability"] == pytest.approx(0.15)
+            usage = detail["token_usage"]
+            assert usage["by_agent"]["Final Verification"]["total_tokens"] == 30
+            assert usage["total_tokens"] == 300
+            assert sum(row["total_tokens"] for row in usage["by_agent"].values()) == 300
+        else:
+            assert review["verification_summary"] == "Mock-проверка завершена"
         assert review["doubtful_claims"] == []
         assert review["contradictions"] == []
 

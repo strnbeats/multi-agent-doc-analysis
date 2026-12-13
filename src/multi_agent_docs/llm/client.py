@@ -51,6 +51,10 @@ def _retry_delay(error, attempt):
     return min(delay, 5.0)
 
 
+class TransientLLMError(LLMError):
+    """Временный сбой после исчерпания технических повторов."""
+
+
 class RetryingLLM:
     """Повторять только один запрос, не перезапуская узел или исправление JSON."""
 
@@ -67,7 +71,9 @@ class RetryingLLM:
                 answer = operation(*args, **kwargs)
             except (LLMError, TimeoutError, ConnectionError, httpx.HTTPError, ResponseError) as error:
                 delay = _retry_delay(error, attempt)
-                if delay is None or attempt == 2:
+                if delay is not None and attempt == 2:
+                    raise TransientLLMError() from error
+                if delay is None:
                     if isinstance(error, LLMError):
                         raise
                     raise LLMError() from error
@@ -80,7 +86,7 @@ class RetryingLLM:
                 if answer.content.strip():
                     return LLMAnswer(content=answer.content, usage=usage.by_agent["request"])
                 if attempt == 2:
-                    raise LLMError("Модель вернула пустой ответ")
+                    raise TransientLLMError("Модель вернула пустой ответ")
                 delay = 0.25 * 2**attempt
 
             self.retries += 1

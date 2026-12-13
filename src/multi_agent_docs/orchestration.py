@@ -12,8 +12,9 @@ from typing import Any, Dict, Iterable, Optional, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from .errors import DocumentTooLargeError, LLMError, PipelineError
-from .graph import mark_needs_review, mark_no_flags, route_review, verify_final
+from .graph import mark_needs_review, mark_no_flags, route_review, source_budget, verify_final
 from .ingestion.chunking import count_document_tokens
+from .llm.client import RetryingLLM, TransientLLMError
 from .models import DocumentMetadata, FactCheckResult, TokenUsage
 
 
@@ -251,22 +252,15 @@ def _select_sources(chunks: list[DocumentChunk], final: str, budget: int):
 
 
 def _review_long_document(state, result, config):
+    """Вернуть исходник для возможной правки только после полной сверки."""
     options = config["configurable"]
-    llm = state["llm"]
-    # При прямом вызове графа без runner безопасный размер контекста неизвестен.
-    budget = options.get("review_budget", 0)
-    try:
-        if budget > 0:
-            budget -= count_document_tokens(result["final"], llm, budget)
-    except DocumentTooLargeError:
-        budget = 0
+    budget = source_budget(result, options)
 
     if "source_tokens" in options and options["source_tokens"] <= budget:
         logger.info("Проверка по полному документу")
         sources = [{"chunk_id": "document", "text": state["text"]}]
         result["final_review"] = _check_report(result, sources, result["final"])
-        _repair_report(result, sources, config)
-        return
+        return sources
 
     sources, references = _select_sources(state["chunks"], result["final"], budget)
     logger.info("Выборочная проверка, фрагментов %d из %d", len(sources), len(state["chunks"]))
@@ -283,8 +277,9 @@ def _review_long_document(state, result, config):
         "Отсутствие сведений в выборке не доказывает ошибку отчёта.\n"
     )
     review = _check_report(result, sources, instruction + result["final"])
-    review["doubtful_claims"].insert(0, "Частичная проверка. Подбор по совпадениям: " + references)
-    review["status"] = "needs_review"
+    if review["status"] != "not_evaluated":
+        review["doubtful_claims"].insert(0, "Частичная проверка. Подбор по совпадениям: " + references)
+        review["status"] = "needs_review"
     result["final_review"] = review
 
 
@@ -374,6 +369,9 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
         result = single_graph.invoke(
             _agent_state(state["text"], state, TokenUsage())
         )
+        if (result["final_review"]["status"] == "not_evaluated"
+                and "Final Verification" not in result["token_usage"].by_agent):
+            result["final_review"]["verification_summary"] = "Недостаточно контекста для итоговой проверки."
         _repair_report(result, result["source_chunks"], config)
         return _result_fields(result)
 
@@ -410,7 +408,25 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
         synthesis_state["analysis"] = state["analysis"]
         synthesis_state["fact_check"] = state["fact_check"]
         result = synthesis_graph.invoke(synthesis_state)
-        _review_long_document(state, result, config)
+        llm = state["llm"]
+        received = TokenUsage()
+        if isinstance(llm, RetryingLLM):
+            llm.received = received
+        try:
+            sources = _review_long_document(state, result, config)
+        except TransientLLMError:
+            if received.by_agent:
+                result["token_usage"].add("Final Verification", received)
+            result["final_review"] = {
+                "status": "not_evaluated", "doubtful_claims": [], "contradictions": [],
+                "verification_summary": "Итоговая проверка недоступна после повторных запросов.",
+            }
+            return _result_fields(result)
+        finally:
+            if isinstance(llm, RetryingLLM):
+                llm.received = None
+        if sources:
+            _repair_report(result, sources, config)
         return _result_fields(result)
 
     builder = StateGraph(WorkflowState)

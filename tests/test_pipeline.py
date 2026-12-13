@@ -114,7 +114,8 @@ def test_pipeline_preserves_original_metadata(tmp_path: Path, settings, monkeypa
         assert visited == ["app"]
 
 
-def test_pipeline_checks_final_against_source(tmp_path: Path, settings):
+@pytest.mark.parametrize("budget", [0, 7, 8])
+def test_pipeline_checks_final_against_source(tmp_path: Path, settings, budget):
     from multi_agent_docs.llm.mock_client import MockLLMClient
 
     class RecordingLLM(MockLLMClient):
@@ -130,7 +131,14 @@ def test_pipeline_checks_final_against_source(tmp_path: Path, settings):
     path.write_text(source, encoding="utf-8")
 
     llm = RecordingLLM()
-    result = run_document(str(path), llm, settings)
+    result = run_document(str(path), llm, replace(settings, final_review_context_tokens=4096 + budget))
+    # Исходник занимает пять токенов, готовый отчёт ещё три.
+    if budget < 8:
+        assert len(llm.prompts) == 4 and result.final
+        assert result.final_review.status == "not_evaluated"
+        assert "контекста" in result.final_review.verification_summary
+        assert "Final Verification" not in result.token_usage.by_agent
+        return
 
     last_prompt = llm.prompts[-1]
 

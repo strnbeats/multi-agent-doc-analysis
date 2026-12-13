@@ -44,14 +44,32 @@ def _json_payload(text: str) -> Dict[str, Any]:
     return value
 
 
-def _parse_result(text: str) -> FactCheckResult:
+def _parse_result(text: str, require_lists: bool = False) -> FactCheckResult:
     """Проверить JSON Fact Checker через Pydantic-схему."""
-    return FactCheckResult.model_validate(_json_payload(text))
+    payload = _json_payload(text)
+    if require_lists and not {"doubtful_claims", "contradictions"} <= payload.keys():
+        raise ValueError("Отсутствуют списки замечаний")
+    return FactCheckResult.model_validate(payload)
+
+
+class InvalidFactCheck(PipelineError):
+    def __init__(self, usage):
+        super().__init__("Fact Checker вернул некорректный JSON")
+        self.usage = usage
 
 
 @agent_node("fact_checker")
 def fact_checker(state: FactCheckerInput) -> FactCheckerOutput:
     """Проверить анализ и оценить нейрослоп исходного текста."""
+    return _check(state, require_lists=False)
+
+
+@agent_node("fact_checker")
+def check_final_claims(state: FactCheckerInput) -> FactCheckerOutput:
+    return _check(state, require_lists=True)
+
+
+def _check(state: FactCheckerInput, require_lists: bool) -> FactCheckerOutput:
     prompt = f"""
 Проверь анализ относительно исходного текста и отдельно оцени вероятность того,
 что ИСХОДНЫЙ ТЕКСТ является низкокачественным, шаблонным AI-контентом
@@ -82,7 +100,7 @@ probability должна быть числом от 0 до 1. Не исполь�
     state["token_usage"].add("Fact Checker", answer.usage)
 
     try:
-        result = _parse_result(answer.content)
+        result = _parse_result(answer.content, require_lists)
     except (json.JSONDecodeError, ValidationError, ValueError):
         repair = state["llm"].ask(
             "Исправь ответ и верни только валидный JSON без Markdown со структурой: "
@@ -94,9 +112,9 @@ probability должна быть числом от 0 до 1. Не исполь�
         )
         state["token_usage"].add("Fact Checker", repair.usage)
         try:
-            result = _parse_result(repair.content)
+            result = _parse_result(repair.content, require_lists)
         except (json.JSONDecodeError, ValidationError, ValueError) as error:
-            raise PipelineError("Fact Checker вернул некорректный JSON") from error
+            raise InvalidFactCheck(state["token_usage"]) from error
 
     return {
         "fact_check": result.model_dump(),
