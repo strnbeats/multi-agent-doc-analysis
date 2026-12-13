@@ -5,7 +5,8 @@ from .graph import app, chunk_app, synthesis_app
 from .ingestion.chunking import count_document_tokens, split_document
 from .ingestion.loader import load_document
 from .ingestion.metadata import get_document_metadata
-from .llm.client import LLMClient, get_default_client
+from .llm.client import LLMClient, RetryingLLM, get_default_client
+from .llm.mock_client import MockLLMClient
 from .models import FactCheckResult, FinalReview, PipelineResult, TokenUsage
 from .orchestration import WorkflowState, build_document_graph
 
@@ -21,7 +22,9 @@ def run_document(
 ) -> PipelineResult:
     """Загрузить файл, подготовить фрагменты и запустить управляющий граф."""
     settings = settings or Settings.from_env()
-    llm = llm or get_default_client()
+    if llm is None:
+        llm = MockLLMClient() if settings.app_mode == "mock" else get_default_client()
+    llm = RetryingLLM(llm)
     metadata = get_document_metadata(file_path)
     text = load_document(file_path)
     count_document_tokens(text, llm, settings.max_document_tokens)

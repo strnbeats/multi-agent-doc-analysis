@@ -66,7 +66,10 @@ def choose_document_path(state: WorkflowState):
 
 def choose_next_chunk(state: WorkflowState):
     """Индекс увеличивается после обработки каждого фрагмента."""
-    if state["chunk_index"] < len(state["chunks"]):
+    index = state["chunk_index"]
+    if index != len(state["chunk_results"]) or not 0 < index <= len(state["chunks"]):
+        raise PipelineError("Нарушена последовательность обработки фрагментов")
+    if index < len(state["chunks"]):
         return "next"
     return "reduce"
 

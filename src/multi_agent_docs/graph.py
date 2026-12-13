@@ -61,7 +61,7 @@ def verify_final(state: FinalVerificationInput) -> FinalVerificationOutput:
 def route_review(state: State):
     review = state["final_review"]
 
-    if review["doubtful_claims"] or review["contradictions"]:
+    if not review["verification_summary"].strip() or review["doubtful_claims"] or review["contradictions"]:
         return "needs_review"
 
     return "no_flags"

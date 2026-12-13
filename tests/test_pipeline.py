@@ -40,11 +40,28 @@ def test_fact_checker_repairs_json_once(tmp_path: Path, settings):
     assert result.token_usage.by_agent["Fact Checker"].total_tokens == 30
 
 
-def test_pipeline_reduces_multiple_chunks(tmp_path: Path, settings):
+def test_pipeline_reduces_multiple_chunks(tmp_path: Path, settings, monkeypatch):
+    class FlakyLLM(FakeLLM):
+        checks = 0
+
+        def ask(self, prompt, *, system_prompt=""):
+            if "Верни только JSON" in prompt:
+                self.checks += 1
+                if self.checks == 2:
+                    raise TimeoutError()
+            answer = super().ask(prompt, system_prompt=system_prompt)
+            if self.checks == 3:
+                answer.content = " "
+            return answer
+
+    monkeypatch.setattr("multi_agent_docs.llm.client.sleep", lambda delay: None)
     path = tmp_path / "large.txt"
     path.write_text("\n\n".join(["один два три четыре" for _ in range(8)]), encoding="utf-8")
     chunk_settings = replace(settings, chunk_target_tokens=8, chunk_overlap_tokens=1)
-    result = run_document(str(path), FakeLLM(), chunk_settings)
+    llm = FlakyLLM()
+    result = run_document(str(path), llm, chunk_settings)
+    assert result.token_usage.by_agent["Analyzer"].total_tokens == 8 * 15
+    assert result.token_usage.by_agent["Fact Checker"].total_tokens == 9 * 15
     assert result.analysis
     assert result.summary
     assert "Analysis Reducer" in result.token_usage.by_agent
