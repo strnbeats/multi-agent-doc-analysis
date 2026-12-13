@@ -27,6 +27,8 @@ def test_short_pipeline_returns_final_review(tmp_path: Path, settings):
     assert result.final_review.doubtful_claims == []
     assert result.final_review.contradictions == []
     assert result.final_review.status == "no_flags"
+    assert result.token_usage.by_agent["Final Verification"].total_tokens == 30
+    assert "verification_performed" not in result.final_review.model_dump()
 
 
 @pytest.mark.parametrize("budget, status", [(100, "no_flags"), (13, "needs_review"), (1, "not_evaluated")])
@@ -63,6 +65,40 @@ def test_multi_chunk_review_uses_original_sources(tmp_path: Path, settings, budg
         assert "30 кг" in prompt and "40 кг" in prompt
         for key in ("chunk_0001", "chunk_0003"):
             assert key in prompt and key in result.final_review.doubtful_claims[0]
+
+
+@pytest.mark.parametrize("performed, repair", [
+    (False, False), ("true", False), (1, False), (None, False),
+    (None, True), (False, True),
+])
+def test_unconfirmed_review_cannot_be_promoted(tmp_path, settings, performed, repair):
+    class UnconfirmedLLM(MockLLMClient):
+        def ask(self, prompt, *, system_prompt=""):
+            answer = super().ask(prompt, system_prompt=system_prompt)
+            if "Исправь ответ" in prompt:
+                payload = json.loads(answer.content)
+                payload["verification_performed"] = True
+            elif "Итоговый mock-результат" in prompt:
+                payload = json.loads(answer.content)
+                payload["verification_summary"] = "Проверка не выполнена, данных недостаточно"
+                if performed is None:
+                    payload.pop("verification_performed", None)
+                else:
+                    payload["verification_performed"] = performed
+                if repair:
+                    del payload["contradictions"]
+            else:
+                return answer
+            answer.content = json.dumps(payload)
+            return answer
+
+    path = tmp_path / "report.txt"
+    path.write_text("Документ", encoding="utf-8")
+    result = run_document(str(path), UnconfirmedLLM(), settings)
+    assert result.final and result.fact_check.verification_summary == "Mock-проверка завершена"
+    assert result.final_review.status == "not_evaluated"
+    assert result.final_review.verification_summary
+    assert result.token_usage.by_agent["Final Verification"].total_tokens == (60 if repair else 30)
 
 
 @pytest.mark.parametrize("repaired", [True, False])

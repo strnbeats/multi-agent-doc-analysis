@@ -126,7 +126,7 @@ def mark_needs_review(state: ReviewInput) -> ReviewOutput:
         review["status"] = "needs_review"
     else:
         review["status"] = "not_evaluated"
-        review["verification_summary"] = "Проверяющий не вернул полный корректный ответ."
+        review["verification_summary"] = "Модель не подтвердила выполнение проверки или вернула неполный ответ."
 
     return {"final_review": review}
 
