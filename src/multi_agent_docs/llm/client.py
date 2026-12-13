@@ -1,6 +1,7 @@
+import logging
 from email.utils import parsedate_to_datetime
-from time import sleep, time
 from functools import lru_cache
+from time import sleep, time
 from typing import Protocol
 
 import httpx
@@ -11,6 +12,9 @@ from gigachat.models import Chat, Messages, MessagesRole
 from ..config import Settings
 from ..errors import LLMError
 from ..models import LLMAnswer, TokenCount, TokenUsage
+
+
+logger = logging.getLogger(__name__)
 
 
 class LLMClient(Protocol):
@@ -53,6 +57,7 @@ class RetryingLLM:
     def __init__(self, client: LLMClient):
         self.client = client
         self.retries = 0
+        # Резервный счётчик на случай ошибки необязательного этапа.
         self.received = None
 
     def _call(self, operation, *args, **kwargs):
@@ -79,6 +84,7 @@ class RetryingLLM:
                 delay = 0.25 * 2**attempt
 
             self.retries += 1
+            logger.warning("Повтор запроса %d/2 через %.2f с", attempt + 1, delay)
             sleep(delay)
 
     def ask(self, prompt: str, *, system_prompt: str = "") -> LLMAnswer:

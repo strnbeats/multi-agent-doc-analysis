@@ -1,7 +1,9 @@
 """Версия 1 интерфейсов узлов. Промпты и формулировки ответов не фиксируются."""
+import logging
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import wraps
+from time import perf_counter
 from types import MappingProxyType
 from typing import Any, Dict, List, Literal, TypedDict
 
@@ -12,6 +14,7 @@ from .llm.client import LLMClient
 from .models import DocumentMetadata, FactCheckResult, FinalReview, TokenCount, TokenUsage
 
 
+logger = logging.getLogger(__name__)
 CONTRACT_VERSION = 1
 ReviewStatus = Literal["not_evaluated", "no_flags", "needs_review"]
 
@@ -212,7 +215,12 @@ def agent_node(name):
             inputs = {key: state[key] if key == "llm" else deepcopy(state[key])
                       for key in allowed & state.keys()}
             previous = inputs["token_usage"].model_copy(deep=True) if contract.usage_agent else None
-            result = function(inputs)
+            started = perf_counter()
+            try:
+                result = function(inputs)
+            finally:
+                if contract.usage_agent:
+                    logger.info("Узел %s, %.3f с", name, perf_counter() - started)
             if not isinstance(result, dict) or set(result) != set(contract.output_type.__required_keys__):
                 raise PipelineError(f"Нарушен контракт {name}: изменены поля результата")
             for key, value in result.items():

@@ -40,13 +40,13 @@ def verify_final(state: FinalVerificationInput) -> FinalVerificationOutput:
     review_state["text"] = "\n\n".join(
         f'[{chunk["chunk_id"]}]\n{chunk["text"]}' for chunk in state["source_chunks"]
     )
-    # Сводка проверена отдельно. Её ошибки нельзя приписывать отчёту.
+    # Ошибки отдельной сводки нельзя приписывать опубликованному отчёту.
     review_state.pop("summary", None)
     review_state["analysis"] = (
-        "Проверь только итоговый отчёт. В списках замечаний цитируй конкретные "
-        "ошибочные или непроверяемые утверждения отчёта. Если отчёт верно "
-        "отражает противоречия источника, опиши их только в verification_summary. "
-        "Проверь числа, даты, имена, единицы, условия и выводы.\n\n"
+        "Объект проверки — итоговый отчёт, включая числа, даты, имена, единицы, "
+        "условия и выводы. Замечания — конкретные ошибочные или непроверяемые "
+        "утверждения отчёта. Верно описанные противоречия исходника относятся "
+        "только к verification_summary.\n\n"
         + state["final"]
     )
     review_state["token_usage"] = TokenUsage()
@@ -71,7 +71,8 @@ def verify_final(state: FinalVerificationInput) -> FinalVerificationOutput:
 def route_review(state: State):
     review = state["final_review"]
 
-    if not review["verification_summary"].strip() or review["doubtful_claims"] or review["contradictions"]:
+    if (not review["verification_summary"].strip()
+            or review["doubtful_claims"] or review["contradictions"]):
         return "needs_review"
 
     return "no_flags"

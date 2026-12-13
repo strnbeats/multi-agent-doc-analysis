@@ -5,6 +5,7 @@ import pytest
 
 import multi_agent_docs.runner as runner_module
 from multi_agent_docs.errors import PipelineError
+from multi_agent_docs.models import DocumentMetadata
 from multi_agent_docs.runner import run_document
 
 from conftest import FakeLLM
@@ -40,7 +41,9 @@ def test_fact_checker_repairs_json_once(tmp_path: Path, settings):
     assert result.token_usage.by_agent["Fact Checker"].total_tokens == 30
 
 
-def test_pipeline_reduces_multiple_chunks(tmp_path: Path, settings, monkeypatch):
+def test_pipeline_reduces_multiple_chunks(tmp_path: Path, settings, monkeypatch, caplog):
+    caplog.set_level("INFO", logger="multi_agent_docs")
+
     class FlakyLLM(FakeLLM):
         checks = 0
 
@@ -62,10 +65,23 @@ def test_pipeline_reduces_multiple_chunks(tmp_path: Path, settings, monkeypatch)
     result = run_document(str(path), llm, chunk_settings)
     assert result.token_usage.by_agent["Analyzer"].total_tokens == 8 * 15
     assert result.token_usage.by_agent["Fact Checker"].total_tokens == 9 * 15
+    assert "фрагмента 2/8" in caplog.text and "повторов 2" in caplog.text
+    assert "один два три" not in caplog.text and result.final not in caplog.text
     assert result.analysis
     assert result.summary
     assert "Analysis Reducer" in result.token_usage.by_agent
     assert result.fact_check.neuroslop.probability == 0.25
+
+
+def test_document_graph_without_runner_has_no_context_budget():
+    chunks = [{"chunk_id": str(i), "text": word, "token_count": 1}
+              for i, word in enumerate(["Раз", "Два"])]
+    result = runner_module.document_app.invoke({
+        "text": "Раз Два", "chunks": chunks, "llm": FakeLLM(),
+        "metadata": DocumentMetadata(file_type="txt", size_bytes=13),
+    })
+    assert result["final_review"]["status"] == "not_evaluated"
+    assert "Final Verification" not in result["token_usage"].by_agent
 
 
 @pytest.mark.parametrize("target_tokens", [8_000, 8])

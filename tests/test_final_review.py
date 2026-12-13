@@ -265,6 +265,9 @@ def test_bounded_report_repair(tmp_path, settings, monkeypatch, case, calls):
     assert result.token_usage.total_tokens == 30 * (calls - (case == "unavailable"))
     assert result.token_usage.by_agent["Fact Checker"].total_tokens == 30
     assert result.token_usage.by_agent["Analyzer"].total_tokens == 30
+    if case == "fixed":
+        assert result.token_usage.by_agent["Final Repair"].total_tokens == 30
+        assert result.token_usage.by_agent["Final Verification"].total_tokens == 60
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])

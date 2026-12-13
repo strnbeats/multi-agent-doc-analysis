@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+from time import perf_counter
+
 from .config import Settings
 from .graph import app, chunk_app, synthesis_app
 from .ingestion.chunking import count_document_tokens, split_document
@@ -11,6 +14,8 @@ from .models import FactCheckResult, FinalReview, PipelineResult, TokenUsage
 from .orchestration import WorkflowState, build_document_graph
 
 
+logger = logging.getLogger(__name__)
+
 # Один вход для обоих сценариев; существующие графы работают как подграфы.
 document_app = build_document_graph(app, chunk_app, synthesis_app)
 
@@ -21,6 +26,7 @@ def run_document(
     settings: Settings | None = None,
 ) -> PipelineResult:
     """Загрузить файл, подготовить фрагменты и запустить управляющий граф."""
+    started = perf_counter()
     settings = settings or Settings.from_env()
     if llm is None:
         llm = MockLLMClient() if settings.app_mode == "mock" else get_default_client()
@@ -35,6 +41,7 @@ def run_document(
         settings.chunk_overlap_tokens,
     )
 
+    logger.info("Подготовка документа, фрагментов %d, %.3f с", len(chunks), perf_counter() - started)
     initial_state: WorkflowState = {
         "text": text,
         "metadata": metadata,
@@ -71,7 +78,7 @@ def run_document(
         },
     )
     review = result.get("final_review")
-    return PipelineResult(
+    output = PipelineResult(
         analysis=result["analysis"],
         summary=result["summary"],
         fact_check=FactCheckResult.model_validate(result["fact_check"]),
@@ -80,6 +87,13 @@ def run_document(
         metadata=result["metadata"],
         final_review=FinalReview.model_validate(review) if review is not None else None,
     )
+    logger.info(
+        "Анализ завершён, качество %s, повторов %d, исправлений %d, токенов %d, всего %.3f с",
+        output.final_review.status if output.final_review else "not_evaluated", llm.retries,
+        int("Final Repair" in output.token_usage.by_agent), output.token_usage.total_tokens,
+        perf_counter() - started,
+    )
+    return output
 
 
 if __name__ == "__main__":
