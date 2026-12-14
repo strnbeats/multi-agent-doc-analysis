@@ -174,11 +174,12 @@ def test_legacy_result_without_review_is_accepted():
     assert result.final_review is None
 
 
-@pytest.mark.parametrize("timeout", [False, True])
-def test_final_review_survives_storage_and_api(monkeypatch, settings, timeout):
+@pytest.mark.parametrize("timeout, expected_tokens", [(None, 150), ("short", 150), ("long", 300)])
+def test_final_review_survives_storage_and_api(monkeypatch, settings, timeout, expected_tokens):
     attempts = []
-    if timeout:
+    if timeout == "long":
         settings = replace(settings, chunk_target_tokens=8, chunk_overlap_tokens=1)
+    if timeout:
         ask = MockLLMClient.ask
 
         def flaky(self, prompt, *, system_prompt=""):
@@ -231,8 +232,8 @@ def test_final_review_survives_storage_and_api(monkeypatch, settings, timeout):
             assert detail["results"]["fact_check"]["neuroslop"]["probability"] == pytest.approx(0.15)
             usage = detail["token_usage"]
             assert usage["by_agent"]["Final Verification"]["total_tokens"] == 30
-            assert usage["total_tokens"] == 300
-            assert sum(row["total_tokens"] for row in usage["by_agent"].values()) == 300
+            assert usage["total_tokens"] == expected_tokens
+            assert sum(row["total_tokens"] for row in usage["by_agent"].values()) == expected_tokens
         else:
             assert review["verification_summary"] == "Mock-проверка завершена"
         assert review["doubtful_claims"] == []

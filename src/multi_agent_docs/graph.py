@@ -8,6 +8,7 @@ from .agents.analyzer import analyzer
 from .agents.fact_checker import InvalidFactCheck, check_final_claims, fact_checker
 from .agents.final import final_agent
 from .agents.summary import summary
+from .llm.client import RetryingLLM, TransientLLMError
 from .models import TokenUsage
 from .errors import DocumentTooLargeError, PipelineError
 from .ingestion.chunking import count_document_tokens
@@ -56,6 +57,24 @@ def source_budget(state, options):
 
 
 def _verify_short(state, config):
+    llm = state["llm"]
+    if not isinstance(llm, RetryingLLM):
+        return _verify_with_budget(state, config)
+
+    # Сохранить отчёт и стоимость полученных ответов при исчерпании повторов.
+    received = TokenUsage()
+    llm.received = received
+    try:
+        return _verify_with_budget(state, config)
+    except TransientLLMError:
+        usage = state["token_usage"].model_copy(deep=True)
+        usage.add("Final Verification", received)
+        return _empty_review(usage)
+    finally:
+        llm.received = None
+
+
+def _verify_with_budget(state, config):
     options = config["configurable"]
     if "review_budget" in options:
         size = options["source_tokens"]
@@ -126,7 +145,7 @@ def mark_needs_review(state: ReviewInput) -> ReviewOutput:
         review["status"] = "needs_review"
     else:
         review["status"] = "not_evaluated"
-        review["verification_summary"] = "Модель не подтвердила выполнение проверки или вернула неполный ответ."
+        review["verification_summary"] = "Итоговая проверка недоступна или модель не подтвердила её выполнение."
 
     return {"final_review": review}
 
