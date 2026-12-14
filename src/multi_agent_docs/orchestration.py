@@ -385,12 +385,12 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
         _repair_report(result, result["source_chunks"], config)
         return _result_fields(result)
 
-    def analyze_chunk(state, index, client):
-        chunk = state["chunks"][index]
+    def analyze_chunk(state, index):
         logger.info("Обработка фрагмента %d/%d", index + 1, len(state["chunks"]))
-        inputs = _agent_state(chunk["text"], state, TokenUsage())
-        inputs["llm"] = client
-        partial = chunk_graph.invoke(inputs)
+        chunk = state["chunks"][index]
+        partial = chunk_graph.invoke(
+            _agent_state(chunk["text"], state, TokenUsage())
+        )
         checked = FactCheckResult.model_validate(partial["fact_check"])
         if not partial["analysis"].strip():
             raise PipelineError("Пустой анализ фрагмента")
@@ -412,7 +412,7 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
         stop = min(start + workers, len(state["chunks"]))
         parent = state["llm"]
         if stop == start + 1:
-            batch = [analyze_chunk(state, start, parent)]
+            batch = [analyze_chunk(state, start)]
         else:
             # Каждый вызов имеет свой контекст LangGraph и счётчик повторов.
             # Клиент провайдера должен поддерживать одновременные запросы.
@@ -422,7 +422,7 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
             ]
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 tasks = [
-                    pool.submit(copy_context().run, analyze_chunk, state, i, client)
+                    pool.submit(copy_context().run, analyze_chunk, {**state, "llm": client}, i)
                     for i, client in enumerate(clients, start)
                 ]
                 # Публикуем только целую группу в порядке исходного текста.
