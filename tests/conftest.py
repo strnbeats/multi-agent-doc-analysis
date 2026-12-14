@@ -40,6 +40,7 @@ class FakeLLM:
             return LLMAnswer(
                 content=json.dumps(
                     {
+                        **({"verification_performed": True} if "verification_performed" in system_prompt else {}),
                         "verification_summary": "Проверено",
                         "doubtful_claims": [],
                         "contradictions": [],

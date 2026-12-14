@@ -16,6 +16,7 @@ class MockLLMClient:
         if "Верни только JSON" in prompt or "Исправь ответ" in prompt:
             content = json.dumps(
                 {
+                    **({"verification_performed": True} if "verification_performed" in system_prompt else {}),
                     "verification_summary": "Mock-проверка завершена",
                     "doubtful_claims": [],
                     "contradictions": [],

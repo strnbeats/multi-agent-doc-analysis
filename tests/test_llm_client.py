@@ -2,10 +2,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from gigachat.exceptions import ResponseError
 from gigachat.models import Chat, MessagesRole
 
 from multi_agent_docs.errors import LLMError
-from multi_agent_docs.llm.client import GigaChatClient
+from multi_agent_docs.llm.client import GigaChatClient, RetryingLLM
 from multi_agent_docs.llm.mock_client import MockLLMClient
 
 
@@ -37,6 +38,20 @@ def test_client_preserves_safe_error(settings, monkeypatch):
     with pytest.raises(LLMError) as caught:
         GigaChatClient(settings).ask("document", system_prompt="instructions")
     assert "provider internals" not in caught.value.public_message
+
+
+@pytest.mark.parametrize("status, waits", [(429, [1, 1]), (503, [.25, .5]), (401, []), (413, [])])
+def test_retry_limit_for_wrapped_sdk_errors(settings, monkeypatch, status, waits):
+    sdk = Mock()
+    headers = {"Retry-After": "1"} if status == 429 else {}
+    sdk.chat.side_effect = ResponseError("url", status, b"", headers)
+    monkeypatch.setattr("multi_agent_docs.llm.client.GigaChat", lambda **kwargs: sdk)
+    delays = []
+    monkeypatch.setattr("multi_agent_docs.llm.client.sleep", delays.append)
+    with pytest.raises(LLMError):
+        RetryingLLM(GigaChatClient(settings)).ask("document")
+    assert delays == waits
+    assert sdk.chat.call_count == len(waits) + 1
 
 
 def test_mock_accepts_system_prompt_without_network():

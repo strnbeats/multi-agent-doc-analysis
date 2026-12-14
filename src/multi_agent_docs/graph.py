@@ -5,11 +5,12 @@ from .agent_contracts import (
     ReviewInput, ReviewOutput, SourceChunk, SourceInput, SourceOutput, agent_node,
 )
 from .agents.analyzer import analyzer
-from .agents.fact_checker import fact_checker
+from .agents.fact_checker import InvalidFactCheck, check_final_claims, fact_checker
 from .agents.final import final_agent
 from .agents.summary import summary
 from .models import TokenUsage
-from .errors import PipelineError
+from .errors import DocumentTooLargeError, PipelineError
+from .ingestion.chunking import count_document_tokens
 
 
 @agent_node("prepare_sources")
@@ -34,16 +35,58 @@ def prepare_sources(state: SourceInput) -> SourceOutput:
         ]
     }
 
+
+def _empty_review(usage):
+    # В v1 статус добавляется только после маршрутизации черновика.
+    return {
+        "final_review": {"verification_summary": "", "doubtful_claims": [], "contradictions": []},
+        "token_usage": usage,
+    }
+
+
+def source_budget(state, options):
+    """Сколько токенов остаётся на исходник после резерва и готового отчёта."""
+    budget = options.get("review_budget", 0)
+    if budget <= 0:
+        return 0
+    try:
+        return budget - count_document_tokens(state["final"], state["llm"], budget)
+    except DocumentTooLargeError:
+        return 0
+
+
+def _verify_short(state, config):
+    options = config["configurable"]
+    if "review_budget" in options:
+        size = options["source_tokens"]
+        if size >= options["review_budget"] or size > source_budget(state, options):
+            return _empty_review(state["token_usage"])
+    return verify_final(state)
+
+
 @agent_node("verify_final")
 def verify_final(state: FinalVerificationInput) -> FinalVerificationOutput:
     review_state = dict(state)
-    review_state["text"] = state["source_chunks"][0]["text"]
-    review_state["analysis"] = state["final"]
+    review_state["text"] = "\n\n".join(
+        f'[{chunk["chunk_id"]}]\n{chunk["text"]}' for chunk in state["source_chunks"]
+    )
+    # Ошибки отдельной сводки нельзя приписывать опубликованному отчёту.
+    review_state.pop("summary", None)
+    review_state["analysis"] = (
+        "Объект проверки — итоговый отчёт, включая числа, даты, имена, единицы, "
+        "условия и выводы. Замечания — конкретные ошибочные или непроверяемые "
+        "утверждения отчёта. Верно описанные противоречия исходника относятся "
+        "только к verification_summary.\n\n"
+        + state["final"]
+    )
     review_state["token_usage"] = TokenUsage()
 
-    reviewed = fact_checker(review_state)
-
     usage = state["token_usage"]
+    try:
+        reviewed = check_final_claims(review_state)
+    except InvalidFactCheck as error:
+        usage.add("Final Verification", error.usage)
+        return _empty_review(usage)
     usage.add("Final Verification", reviewed["token_usage"])
 
     return {
@@ -61,7 +104,8 @@ def verify_final(state: FinalVerificationInput) -> FinalVerificationOutput:
 def route_review(state: State):
     review = state["final_review"]
 
-    if review["doubtful_claims"] or review["contradictions"]:
+    if (not review["verification_summary"].strip()
+            or review["doubtful_claims"] or review["contradictions"]):
         return "needs_review"
 
     return "no_flags"
@@ -78,7 +122,11 @@ def mark_no_flags(state: ReviewInput) -> ReviewOutput:
 @agent_node("mark_needs_review")
 def mark_needs_review(state: ReviewInput) -> ReviewOutput:
     review = dict(state["final_review"])
-    review["status"] = "needs_review"
+    if any(review.values()):
+        review["status"] = "needs_review"
+    else:
+        review["status"] = "not_evaluated"
+        review["verification_summary"] = "Модель не подтвердила выполнение проверки или вернула неполный ответ."
 
     return {"final_review": review}
 
@@ -102,7 +150,7 @@ builder.add_node("analyzer", analyzer)
 builder.add_node("summary", summary)
 builder.add_node("fact_checker", fact_checker)
 builder.add_node("final", final_agent)
-builder.add_node("verify_final", verify_final)
+builder.add_node("verify_final", _verify_short)
 builder.add_node("mark_no_flags", mark_no_flags)
 builder.add_node("mark_needs_review", mark_needs_review)
 

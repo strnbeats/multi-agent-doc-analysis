@@ -2,6 +2,7 @@ import logging
 from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
+from time import perf_counter
 from typing import Callable, List, Optional, Tuple
 
 from ..config import Settings
@@ -87,6 +88,7 @@ class AnalysisService:
                 self._queue.task_done()
                 break
             document_id, file_path = item
+            started = perf_counter()
             try:
                 self.repository.mark_running(document_id)
                 output = self.runner(str(file_path), self.llm_factory(), self.settings)
@@ -111,10 +113,13 @@ class AnalysisService:
                     output.token_usage,
                 )
             except AppError as error:
-                logger.exception("Analysis %s failed: %s", document_id, error.code)
+                # Причина исключения SDK может содержать ответ модели и заголовки.
+                logger.error("Analysis %s failed: %s (%.2fs)", document_id, error.code,
+                             perf_counter() - started)
                 self._safe_fail(document_id, error.code, error.public_message)
-            except Exception:
-                logger.exception("Unexpected error while processing analysis %s", document_id)
+            except Exception as cause:
+                logger.error("Analysis %s failed: %s (%.2fs)", document_id, type(cause).__name__,
+                             perf_counter() - started)
                 error = PipelineError()
                 self._safe_fail(document_id, error.code, error.public_message)
             finally:
