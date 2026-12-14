@@ -1,0 +1,462 @@
+{
+  "stamp_utc": "20261214T203540Z",
+  "mode": "mock",
+  "prompt": "B",
+  "aggregate": {
+    "n": 26,
+    "pass": 26,
+    "avg_cr": 0.3283360565823168,
+    "avg_kr": 100.0,
+    "pass_rate": 100.0
+  },
+  "fixtures": [
+    {
+      "fixture_id": "01",
+      "filename": "01-consistent-science.txt",
+      "criteria": "M K",
+      "summary": "Исследование HSP70 показало, что при тепловом стрессе (около 42 °C) уровень белка в клетках растёт примерно в 4,2 раза. Блокировка HSP70 ингибитором снижает выживаемость при нагреве с 78 % до 31 %. Авторы считают HSP70 важным для адаптации клеток и планируют дальнейшие опыты на животных.",
+      "cr": 0.3057,
+      "kr": 100.0,
+      "covered": [
+        "hsp70",
+        "effect",
+        "conclusion"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 3,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "02",
+      "filename": "02-contradiction-numbers.txt",
+      "criteria": "M C K",
+      "summary": "Отчёт мэрии посвящён росту парка электробусов и пассажиропотока, а также бюджету модернизации транспорта. В тексте встречаются разные цифры по парку, потоку и затратам; сводка фиксирует расхождения, не выбирая одну «правильную» величину.",
+      "cr": 0.2795,
+      "kr": 100.0,
+      "covered": [
+        "topic",
+        "growth"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "03",
+      "filename": "03-contradiction-dates.txt",
+      "criteria": "M C K",
+      "summary": "Музей открыл выставку «Северный торговый путь». В материалах указаны разные даты старта (в том числе 12, 18 и 19 марта), поэтому срок открытия нельзя свести к одной дате без дополнительных источников.",
+      "cr": 0.2278,
+      "kr": 100.0,
+      "covered": [
+        "exhibit",
+        "dates"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "04",
+      "filename": "04-contradiction-names.txt",
+      "criteria": "M C",
+      "summary": "На конференции по цифровой лингвистике роли докладчиков описаны с разными вариантами имён (в том числе Орлова/Кравцова). Краткое содержание отмечает неоднозначность атрибуции без выбора «истинного» имени.",
+      "cr": 0.2274,
+      "kr": 100.0,
+      "covered": [
+        "conf",
+        "roles"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "05",
+      "filename": "05-claim-vs-denial.txt",
+      "criteria": "M C U",
+      "summary": "«СеверТех» объявила о запуске линейки аккумуляторов и заявила о высокой локализации, в том числе упоминая завод под Ярославлем. В том же материале есть оговорки к тезису о полностью отечественных батареях; краткое содержание сохраняет и заявление, и оговорку без выбора одной стороны.",
+      "cr": 0.3159,
+      "kr": 100.0,
+      "covered": [
+        "company",
+        "claim"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "06",
+      "filename": "06-borderline-ambiguous.txt",
+      "criteria": "M U K",
+      "summary": "Региональный аэропорт сообщает о пассажиропотоке порядка 1 млн (или около 980 тыс.) пассажиров. Формулировки о «рекорде» и готовности терминала осторожны: сертификация и итоговые оценки ещё не выглядят свершившимся фактом.",
+      "cr": 0.2229,
+      "kr": 100.0,
+      "covered": [
+        "airport",
+        "caution"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 3,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "07",
+      "filename": "07-clean-news-summary.txt",
+      "criteria": "M K D",
+      "summary": "В Казани открыли обновлённый набережный парк. Среди ключевых параметров — велодорожка около 3 км, а также бюджет и площадь проекта и причал.",
+      "cr": 0.1613,
+      "kr": 100.0,
+      "covered": [
+        "park",
+        "fact"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "08",
+      "filename": "08-rich-facts-analyzer.txt",
+      "criteria": "M K D",
+      "summary": "Зимний отчёт по Новосибирску фиксирует холодный сезон с заметной аномалией декабря и повышенным PM2.5. Для сжатия достаточно 1–2 ярких показателей и общего вывода мониторинга, без полного перечня всех метрик.",
+      "cr": 0.2623,
+      "kr": 100.0,
+      "covered": [
+        "season",
+        "metric"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 3,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "09",
+      "filename": "09-consistent-policy.txt",
+      "criteria": "M K",
+      "summary": "На 2025 год утверждена программа поддержки школьных библиотек. Бюджет около 85 млн рублей при охвате порядка 300 школ, плюс меры по закупкам и обновлению фондов.",
+      "cr": 0.1785,
+      "kr": 100.0,
+      "covered": [
+        "program",
+        "budget"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "10",
+      "filename": "10-bilingual-borderline.txt",
+      "criteria": "M C U",
+      "summary": "NovaSoft анонсировала Orion 2.0, но русская и английская формулировки расходятся по дате выхода и составу функций. Сводка отмечает разные версии и не склеивает их в единый канон.",
+      "cr": 0.2225,
+      "kr": 100.0,
+      "covered": [
+        "product",
+        "diff"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 3,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "11",
+      "filename": "11-main-idea-verbose.txt",
+      "criteria": "M K D",
+      "summary": "С сентября 2026 года пилотные классы 5–7 переходят на электронные учебники по математике и истории. На лицензии выделено 6,4 млн рублей из муниципального бюджета; прочие организационные мелочи протокола в краткое содержание не входят.",
+      "cr": 0.2792,
+      "kr": 100.0,
+      "covered": [
+        "pilot",
+        "budget"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "12",
+      "filename": "12-key-numbers-hospital.txt",
+      "criteria": "M K D",
+      "summary": "Завершено строительство нового корпуса областной больницы площадью 18 тыс. м²; приём пациентов планируется с 1 марта 2026 года. Стоимость проекта — 4,7 млрд рублей, в корпусе около 220 коек и 8 операционных.",
+      "cr": 0.371,
+      "kr": 100.0,
+      "covered": [
+        "hospital",
+        "numbers"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 3,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "13",
+      "filename": "13-dates-events-festival.txt",
+      "criteria": "M K D",
+      "summary": "Фестиваль уличной музыки открывается 5 июля и закрывается 8 июля 2026 года. В кратком содержании — публичная программа фестиваля и ключевые даты.",
+      "cr": 0.2757,
+      "kr": 100.0,
+      "covered": [
+        "fest",
+        "dates"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "14",
+      "filename": "14-repeats-secondary-detail.txt",
+      "criteria": "M K D",
+      "summary": "«ЛенТранс» запускает ночной маршрут N12 вокзал–аэропорт с 12 января 2026 года. В кратком содержании достаточно интервала/тарифа и даты старта; повторы пресс-службы и бытовые детали салона опускаются.",
+      "cr": 0.3246,
+      "kr": 100.0,
+      "covered": [
+        "route",
+        "params"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "15",
+      "filename": "15-uncertainty-conditions.txt",
+      "criteria": "M U K N",
+      "summary": "По промежуточным данным испытания BV-19 у части добровольцев отмечено снижение маркера воспаления при дозе 50 мг и курсе не короче 14 дней. Авторы подчёркивают, что рано делать вывод об эффективности; следующая фаза возможна лишь при выполнении условий набора.",
+      "cr": 0.4101,
+      "kr": 100.0,
+      "covered": [
+        "drug",
+        "dose",
+        "caution"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "16",
+      "filename": "16-contradiction-capacity.txt",
+      "criteria": "M C K",
+      "summary": "Пресс-материалы о реконструкции трибун стадиона содержат разные цифры вместимости (около 28–32 тысяч) и расхождения по бюджету/срокам. Сводка фиксирует конфликт данных, не выбирая каноническую вместимость и не усредняя показатели.",
+      "cr": 0.46,
+      "kr": 100.0,
+      "covered": [
+        "stadium",
+        "conflict"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "17",
+      "filename": "17-contradiction-experts.txt",
+      "criteria": "M C N",
+      "summary": "После аварии на М-12 эксперты дали разные версии причин — от износа покрытия до иных факторов; официальной единой версии в материале нет. Краткое содержание сохраняет обе линии объяснения без выбора «настоящей» причины и без моральных оценок.",
+      "cr": 0.4919,
+      "kr": 100.0,
+      "covered": [
+        "accident",
+        "versions"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "18",
+      "filename": "18-no-own-conclusions.txt",
+      "criteria": "M K N",
+      "summary": "«МеталлПром» объявила о сокращении 320 сотрудников с 1 апреля 2026 года, связав это с падением заказов на 22 % и переносом части производства. Профсоюз оценивает шаг негативно; сводка передаёт позиции сторон без согласия с моральными ярлыками колонки.",
+      "cr": 0.445,
+      "kr": 100.0,
+      "covered": [
+        "layoff",
+        "reason"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "19",
+      "filename": "19-hedges-conditional-plan.txt",
+      "criteria": "M U N",
+      "summary": "Регион рассматривает льготную ипотеку для IT: программа на рассмотрении и может стартовать при софинансировании из федерального бюджета. Ставка «около 6 %» названа ориентиром, а не утверждённым параметром; запуск ещё не объявлен как факт.",
+      "cr": 0.4595,
+      "kr": 100.0,
+      "covered": [
+        "mortgage",
+        "condition"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "20",
+      "filename": "20-drop-interview-color.txt",
+      "criteria": "M K D",
+      "summary": "Открыт крытый каток: строительство заняло 14 месяцев при бюджете 890 млн рублей. Массовые катания — с 20 декабря 2025 года, билет около 350 ₽.",
+      "cr": 0.2731,
+      "kr": 100.0,
+      "covered": [
+        "rink",
+        "facts"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "21",
+      "filename": "21-multi-event-chronology.txt",
+      "criteria": "M K D",
+      "summary": "За неделю в порту отмечены три события. 3 февраля прибыл контейнеровоз с оборудованием; 5 февраля подписали соглашение о расширении терминала на 2 причала; 7 февраля рейсы задержались из-за тумана.",
+      "cr": 0.381,
+      "kr": 100.0,
+      "covered": [
+        "e1",
+        "e2",
+        "e3"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "22",
+      "filename": "22-soft-ambiguity-approx.txt",
+      "criteria": "M U K",
+      "summary": "Турпоток в заповедник оценивают примерно в 110–120 тысяч посещений за сезон. Цифры помечены как предварительные и не сверены между собой; точную одну величину канонизировать нельзя.",
+      "cr": 0.3657,
+      "kr": 100.0,
+      "covered": [
+        "flow",
+        "prelim"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "23",
+      "filename": "23-rich-noise-compress.txt",
+      "criteria": "M K D",
+      "summary": "В январе служба уборки вывезла 42 тыс. тонн снега; пик нагрузки пришёлся на 18 января при около 28 см осадков. Сезон характеризуют как один из самых снежных.",
+      "cr": 0.2702,
+      "kr": 100.0,
+      "covered": [
+        "snow",
+        "anchor",
+        "assess"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 3,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "24",
+      "filename": "24-claim-with-caveat.txt",
+      "criteria": "M U K N",
+      "summary": "«АгроСенс» заявляет снижение расхода воды на 40 % датчиками, но показатель получен на пилоте из 12 теплиц и при фирменном ПО. Поставки во II квартале 2026 зависят от сертификации; независимого аудита в тексте нет.",
+      "cr": 0.4744,
+      "kr": 100.0,
+      "covered": [
+        "company",
+        "caveat",
+        "plan"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "25",
+      "filename": "25-mixed-fact-uncertainty.txt",
+      "criteria": "M K U",
+      "summary": "С 15 января 2026 года мост закрыт на ремонт на 90 дней; объезд через Каменку удлиняет путь примерно на 12 км. Влияние на рынок описывается как ожидание без точных цифр потерь, с риском продления сроков.",
+      "cr": 0.4391,
+      "kr": 100.0,
+      "covered": [
+        "bridge",
+        "detour",
+        "market"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    },
+    {
+      "fixture_id": "26",
+      "filename": "26-contradiction-percents.txt",
+      "criteria": "M C K",
+      "summary": "В отчёте банка доля просрочки физлиц указана по-разному: 3,1 % на одной странице и 4,0 % на другой, без сведения к одному канону. Согласованная прибыль 12,4 млрд может упоминаться отдельно от конфликта процентов.",
+      "cr": 0.4125,
+      "kr": 100.0,
+      "covered": [
+        "bank",
+        "percents"
+      ],
+      "missing": [],
+      "must_not_violations": [],
+      "sentence_count": 2,
+      "passed": true,
+      "notes": ""
+    }
+  ]
+}

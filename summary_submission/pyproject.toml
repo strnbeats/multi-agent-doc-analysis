@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "summary-agent"
+version = "1.0.0"
+description = "Учебный агент краткого содержания (summary): промпт B, метрики CR/KR, 26 фикстур"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Student submission" }]
+dependencies = []
+
+[project.optional-dependencies]
+gigachat = ["gigachat>=0.1.39"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

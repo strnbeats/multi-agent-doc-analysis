@@ -136,6 +136,22 @@ make migrate
 
 Первая миграция принимает таблицу `documents`, созданную предыдущей версией backend, не удаляя существующие записи. Текущая версия хранится в `alembic_version`.
 
+## Агент summary (сдача / eval)
+
+Улучшение узла краткого содержания: промпт **B** (Criteria pack + сжатие) в
+`src/multi_agent_docs/agents/summary.py`. Самодостаточный пакет с датасетом 01–26,
+метриками CR/KR и отчётами — в каталоге [`summary_submission/`](summary_submission/).
+
+```bash
+cd summary_submission
+PYTHONPATH=src python3 scripts/eval_summary.py --mode mock
+```
+
+Документы: [`docs/summary-annotations.md`](docs/summary-annotations.md),
+[`docs/summary-prompt-comparison.md`](docs/summary-prompt-comparison.md),
+[`docs/WHAT_WAS_DONE.md`](docs/WHAT_WAS_DONE.md),
+[`docs/summary-eval-live.md`](docs/summary-eval-live.md).
+
 ## Тестирование
 
 Перед параллельной работой над агентами прочитайте
