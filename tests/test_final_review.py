@@ -327,8 +327,13 @@ def test_bounded_report_repair(tmp_path, settings, monkeypatch, case, calls):
     source = "Парк электробусов увеличился с 80 до 150 единиц."
     wrong = "Парк электробусов увеличился со 150 до 220 единиц."
     warning = "Сроки не указаны."
-    original = wrong + "\n" + warning
-    fixed = source + "\n" + warning
+    appendix = (
+        "\n\n## Обязательные замечания Fact Checker\n\n"
+        "### Неподтверждённые и сомнительные утверждения\n"
+        f"- НЕ ПОДТВЕРЖДЕНО: {warning}"
+    )
+    original = wrong + appendix
+    fixed = source + appendix
 
     class ReportLLM(MockLLMClient):
         checks = 0
@@ -358,7 +363,7 @@ def test_bounded_report_repair(tmp_path, settings, monkeypatch, case, calls):
             elif "Исправь ответ" in prompt:
                 answer.content = "invalid"
             elif "Сформируй итоговый результат" in prompt:
-                answer.content = original
+                answer.content = wrong
             elif "Исправь только" in system_prompt:
                 assert source in prompt and original in prompt and "Число 220" in prompt
                 answer.content = {"unchanged": original, "warning_lost": source,
@@ -404,7 +409,10 @@ def test_source_contradiction_is_not_rewritten(tmp_path, settings, ambiguous):
     path = tmp_path / "dates.txt"
     path.write_text(source, encoding="utf-8")
     result = run_document(str(path), DatesLLM(), settings)
-    assert result.final == report
+    assert result.final == report + (
+        "\n\n## Обязательные замечания Fact Checker\n\n"
+        "### Обнаруженные противоречия\n- 12 мая и 14 мая"
+    )
     assert result.fact_check.contradictions == ["12 мая и 14 мая"]
     assert result.final_review.status == ("needs_review" if ambiguous else "no_flags")
     assert result.token_usage.total_tokens == 150
