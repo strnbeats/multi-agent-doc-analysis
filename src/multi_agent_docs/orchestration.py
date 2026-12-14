@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 import json
 import logging
 import re
@@ -57,6 +59,10 @@ def prepare_document(state: WorkflowState):
         not chunk["text"].strip() for chunk in state["chunks"]
     ):
         raise PipelineError("Не удалось подготовить фрагменты документа")
+
+    ids = [chunk["chunk_id"] for chunk in state["chunks"]]
+    if len(set(ids)) != len(ids) or any(not key.strip() for key in ids):
+        raise PipelineError("Идентификаторы фрагментов должны быть непустыми и уникальными")
 
     return {
         "chunk_index": 0,
@@ -131,6 +137,9 @@ def _reduce_texts(
         reduced: list[str] = []
         for index in range(0, len(current), 6):
             group = current[index : index + 6]
+            if len(group) == 1:
+                reduced.append(group[0])
+                continue
             answer = llm.ask(
                 f"{instruction}\n\n" + "\n\n--- ФРАГМЕНТ ---\n\n".join(group)
             )
@@ -148,8 +157,9 @@ def reduce_results(state: WorkflowState):
     """Объединить анализы и проверки после обработки всех фрагментов."""
     started = perf_counter()
     partials = state["chunk_results"]
-    if len(partials) != len(state["chunks"]):
-        raise PipelineError("Обработаны не все фрагменты документа")
+    expected = [(c["chunk_id"], c["token_count"]) for c in state["chunks"]]
+    if [(p["chunk_id"], p["token_count"]) for p in partials] != expected:
+        raise PipelineError("Нарушена полнота или последовательность результатов")
 
     checks = [
         (FactCheckResult.model_validate(item["fact_check"]), item["token_count"])
@@ -375,31 +385,57 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
         _repair_report(result, result["source_chunks"], config)
         return _result_fields(result)
 
-    def process_chunk(state: WorkflowState):
-        index = state["chunk_index"]
-        if not 0 <= index < len(state["chunks"]):
-            raise PipelineError("Некорректный индекс фрагмента документа")
-        logger.info("Обработка фрагмента %d/%d", index + 1, len(state["chunks"]))
+    def analyze_chunk(state, index, client):
         chunk = state["chunks"][index]
-        partial = chunk_graph.invoke(
-            _agent_state(chunk["text"], state, TokenUsage())
-        )
+        logger.info("Обработка фрагмента %d/%d", index + 1, len(state["chunks"]))
+        inputs = _agent_state(chunk["text"], state, TokenUsage())
+        inputs["llm"] = client
+        partial = chunk_graph.invoke(inputs)
         checked = FactCheckResult.model_validate(partial["fact_check"])
-
-        # Агенты меняют свой счётчик; общий расход сливаем ровно один раз.
-        usage = state["token_usage"].model_copy(deep=True)
-        _merge_usage(usage, partial["token_usage"])
+        if not partial["analysis"].strip():
+            raise PipelineError("Пустой анализ фрагмента")
         item: ChunkResult = {
             "chunk_id": chunk["chunk_id"],
             "token_count": chunk["token_count"],
             "analysis": partial["analysis"],
             "fact_check": checked.model_dump(),
         }
-        return {
-            "chunk_index": index + 1,
-            "chunk_results": [*state["chunk_results"], item],
-            "token_usage": usage,
-        }
+        return item, partial["token_usage"]
+
+    def process_chunk(state: WorkflowState, config):
+        start = state["chunk_index"]
+        if start != len(state["chunk_results"]) or not 0 <= start < len(state["chunks"]):
+            raise PipelineError("Некорректный индекс фрагмента документа")
+        workers = config["configurable"].get("chunk_workers", 1)
+        if not 1 <= workers <= 4:
+            raise PipelineError("Некорректное число обработчиков")
+        stop = min(start + workers, len(state["chunks"]))
+        parent = state["llm"]
+        if stop == start + 1:
+            batch = [analyze_chunk(state, start, parent)]
+        else:
+            # Каждый вызов имеет свой контекст LangGraph и счётчик повторов.
+            # Клиент провайдера должен поддерживать одновременные запросы.
+            clients = [
+                RetryingLLM(parent.client) if isinstance(parent, RetryingLLM) else parent
+                for _ in range(start, stop)
+            ]
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                tasks = [
+                    pool.submit(copy_context().run, analyze_chunk, state, i, client)
+                    for i, client in enumerate(clients, start)
+                ]
+                # Публикуем только целую группу в порядке исходного текста.
+                batch = [task.result() for task in tasks]
+            if isinstance(parent, RetryingLLM):
+                parent.retries += sum(client.retries for client in clients)
+
+        usage = state["token_usage"].model_copy(deep=True)
+        items = list(state["chunk_results"])
+        for item, cost in batch:
+            items.append(item)
+            _merge_usage(usage, cost)
+        return {"chunk_index": stop, "chunk_results": items, "token_usage": usage}
 
     def synthesize_document(state: WorkflowState, config):
         synthesis_state = _agent_state(

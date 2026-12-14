@@ -31,11 +31,14 @@ class Settings:
     final_repair_enabled: bool = True
     final_review_context_tokens: int = 32_768
     gigachat_ca_bundle_file: Path | None = None
+    chunk_workers: int = 1
 
     def __post_init__(self) -> None:
         """Проверить согласованность настроек после создания."""
         if self.app_mode not in {"real", "mock"}:
             raise ValueError("APP_MODE должен быть real или mock")
+        if not 1 <= self.chunk_workers <= 4:
+            raise ValueError("CHUNK_WORKERS должен быть от 1 до 4")
         if self.chunk_overlap_tokens >= self.chunk_target_tokens:
             raise ValueError("CHUNK_OVERLAP_TOKENS должен быть меньше CHUNK_TARGET_TOKENS")
 
@@ -55,6 +58,7 @@ class Settings:
             in {"1", "true", "yes"},
             final_review_context_tokens=_int_setting("FINAL_REVIEW_CONTEXT_TOKENS", 32_768),
             max_document_tokens=_int_setting("MAX_DOCUMENT_TOKENS", 250_000),
+            chunk_workers=_int_setting("CHUNK_WORKERS", 1),
             chunk_target_tokens=_int_setting("CHUNK_TARGET_TOKENS", 8_000),
             chunk_overlap_tokens=_int_setting("CHUNK_OVERLAP_TOKENS", 300),
             gigachat_credentials=os.getenv("GIGACHAT_CREDENTIALS"),

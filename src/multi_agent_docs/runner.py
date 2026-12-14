@@ -64,12 +64,13 @@ def run_document(
         "token_usage": TokenUsage(),
     }
     # Это лимит шагов графа, а не глубина стека Python. Один проход цикла
-    # обрабатывает один чанк; запас покрывает подготовку и финальные узлы.
+    # обрабатывает хотя бы один фрагмент; запас покрывает подготовку и финальные узлы.
     result = document_app.invoke(
         initial_state,
         config={
             "recursion_limit": max(25, len(chunks) + 10),
             "configurable": {
+                "chunk_workers": settings.chunk_workers,
                 "final_repair_enabled": settings.final_repair_enabled,
                 "source_tokens": source_tokens,
                 # Запас на инструкции, служебные поля и ответ модели.
