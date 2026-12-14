@@ -211,3 +211,9 @@ xxhash==4.0.2
     #   langsmith
 zstandard==0.25.0
     # via langsmith
+font-roboto==0.0.1
+    # via multi-agent-doc-analysis (pyproject.toml)
+pillow==12.3.0
+    # via reportlab
+reportlab==4.5.1
+    # via multi-agent-doc-analysis (pyproject.toml)

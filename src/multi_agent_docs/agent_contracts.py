@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Literal, TypedDict
 from pydantic import ValidationError
 
 from .errors import PipelineError
+from .progress import stage
 from .llm.client import LLMClient
 from .models import DocumentMetadata, FactCheckResult, FinalReview, TokenCount, TokenUsage
 
@@ -217,7 +218,8 @@ def agent_node(name):
             previous = inputs["token_usage"].model_copy(deep=True) if contract.usage_agent else None
             started = perf_counter()
             try:
-                result = function(inputs)
+                with stage(contract.usage_agent):
+                    result = function(inputs)
             finally:
                 if contract.usage_agent:
                     logger.info("Узел %s, %.3f с", name, perf_counter() - started)

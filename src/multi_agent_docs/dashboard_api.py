@@ -15,7 +15,7 @@ class DashboardError(Exception):
 
 class AnalysisAPI:
     def __init__(self, base_url: str, *, transport=None, api_key=""):
-        key = api_key.strip()
+        key = (api_key or "").strip()
         if key and (not key.isascii() or not key.isprintable() or " " in key):
             raise DashboardError("Проверьте формат ключа доступа.")
         headers = {"Authorization": f"Bearer {key}"} if key else {}

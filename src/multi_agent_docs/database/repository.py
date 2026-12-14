@@ -116,7 +116,7 @@ class DocumentRepository:
         except (sqlite3.Error, TypeError, ValueError) as error:
             raise StorageError() from error
 
-    def fail(self, document_id: int, error_code: str, error_message: str) -> None:
+    def fail(self, document_id: int, error_code: str, error_message: str, *, progress=None) -> None:
         """Сохранить безопасную ошибку завершения анализа."""
         now = utc_now().isoformat()
         try:
@@ -124,10 +124,11 @@ class DocumentRepository:
                 connection.execute(
                     """
                     UPDATE documents
-                    SET status = ?, updated_at = ?, error_code = ?, error_message = ?
+                    SET status = ?, updated_at = ?, error_code = ?, error_message = ?, result = ?
                     WHERE id = ?
                     """,
-                    (DocumentStatus.FAILED.value, now, error_code, error_message, document_id),
+                    (DocumentStatus.FAILED.value, now, error_code, error_message,
+                     json.dumps({"progress": progress}) if progress else None, document_id),
                 )
         except sqlite3.Error as error:
             raise StorageError() from error

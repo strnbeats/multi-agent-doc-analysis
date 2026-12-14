@@ -53,7 +53,16 @@ class DocumentListResponse(BaseModel):
     offset: int
 
 
+class StageEvent(BaseModel):
+    stage: str
+    state: str
+    seconds: float
+    chunk: int = 0
+    total: int = 0
+
+
 class DocumentDetail(BaseModel):
+    progress: List[StageEvent] = Field(default_factory=list)
     id: int
     filename: str
     created_at: datetime
