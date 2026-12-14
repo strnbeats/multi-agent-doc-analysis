@@ -49,3 +49,8 @@ class PipelineError(AppError):
 class StorageError(AppError):
     code = "storage_error"
     public_message = "Ошибка хранилища"
+
+
+class QueueFullError(AppError):
+    code = "queue_full"
+    public_message = "Очередь заполнена. Повторите загрузку позже."

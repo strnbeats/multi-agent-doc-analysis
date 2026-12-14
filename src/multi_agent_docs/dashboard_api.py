@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 
-from .api_schemas import AcceptedAnalysis, DocumentDetail
+from .api_schemas import AcceptedAnalysis, DocumentDetail, DocumentListResponse
 
 
 class DashboardError(Exception):
@@ -14,8 +14,13 @@ class DashboardError(Exception):
 
 
 class AnalysisAPI:
-    def __init__(self, base_url: str, *, transport=None):
-        self.client = httpx.Client(base_url=base_url.rstrip("/"), timeout=30, transport=transport)
+    def __init__(self, base_url: str, *, transport=None, api_key=""):
+        key = api_key.strip()
+        if key and (not key.isascii() or not key.isprintable() or " " in key):
+            raise DashboardError("Проверьте формат ключа доступа.")
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        self.client = httpx.Client(base_url=base_url.rstrip("/"), timeout=30,
+                                   transport=transport, headers=headers)
 
     def __enter__(self):
         return self
@@ -54,3 +59,6 @@ class AnalysisAPI:
 
     def get_document(self, document_id: int) -> DocumentDetail:
         return self._request("GET", f"/documents/{document_id}", DocumentDetail)
+
+    def history(self) -> DocumentListResponse:
+        return self._request("GET", "/documents?limit=50", DocumentListResponse)

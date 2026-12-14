@@ -4,6 +4,8 @@ PIP ?= .venv/bin/pip
 .PHONY: help install migrate run run-mock run-dashboard test test-api postman-check check
 
 help:
+	@echo "make eval-mock     - сравнить два пути на синтетических данных без сети"
+	@echo "make eval-real     - сравнить с GigaChat (платные запросы)"
 	@echo "make install       - создать .venv и установить зависимости"
 	@echo "make migrate       - применить Alembic-миграции"
 	@echo "make run           - запустить API с реальным GigaChat"
@@ -41,3 +43,10 @@ postman-check:
 	$(PYTHON) -m json.tool postman/local.postman_environment.json >/dev/null
 
 check: test postman-check
+
+.PHONY: eval-mock eval-real
+eval-mock:
+	APP_MODE=mock PYTHONPATH=src $(PYTHON) scripts/evaluate_system.py
+
+eval-real:
+	APP_MODE=real PYTHONPATH=src $(PYTHON) scripts/evaluate_system.py --real

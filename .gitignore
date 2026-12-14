@@ -225,3 +225,5 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .venv312/
+data/*.db.worker*
+evaluation/runs/

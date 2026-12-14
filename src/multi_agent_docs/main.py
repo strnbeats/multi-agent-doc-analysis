@@ -1,10 +1,13 @@
 from contextlib import asynccontextmanager
 import logging
+from secrets import compare_digest
 from pathlib import Path
 import tempfile
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPBearer
+from starlette.concurrency import run_in_threadpool
 
 from .api_schemas import (
     AcceptedAnalysis,
@@ -17,7 +20,7 @@ from .api_schemas import (
     TokenUsageResponse,
 )
 from .bootstrap import create_analysis_service
-from .errors import AppError, DocumentTooLargeError, StorageError, UnsupportedFormatError
+from .errors import AppError, DocumentTooLargeError, QueueFullError, StorageError, UnsupportedFormatError
 from .ingestion.metadata import detect_file_type
 from .models import NeuroslopResult, TokenCount
 
@@ -48,6 +51,33 @@ app = FastAPI(
 def _service(request: Request):
     """Получить бизнес-сервис из состояния FastAPI."""
     return request.app.state.analysis_service
+
+
+@app.middleware("http")
+async def document_access(request: Request, call_next):
+    """Проверить ключ до разбора multipart и не передавать его в граф."""
+    if request.url.path in {"/", "/health", "/docs", "/openapi.json", "/redoc"}:
+        return await call_next(request)
+    keys = _service(request).settings.api_keys
+    if keys:
+        supplied = request.headers.get("authorization", "").encode()
+        owner = next((name for name, key in keys.items()
+                      if compare_digest(supplied, f"Bearer {key}".encode())), None)
+        if owner is None:
+            return JSONResponse({"detail": {"code": "unauthorized", "message": "Нужен ключ доступа"}},
+                                status_code=401, headers={"WWW-Authenticate": "Bearer"})
+    else:
+        if request.headers.get("authorization"):
+            return JSONResponse({"detail": {"code": "keys_disabled", "message": "На сервере ключи отключены"}},
+                                status_code=403)
+        if not request.client or request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+            return JSONResponse({"detail": {"code": "local_only", "message": "Доступен только локальный режим"}},
+                                status_code=403)
+        owner = ""
+    request.state.owner = owner
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _error(error: AppError, status_code: int) -> HTTPException:
@@ -132,13 +162,19 @@ def health(request: Request):
     return HealthResponse(status="ok")
 
 
+# Middleware проверяет доступ до чтения тела. Зависимость описывает Bearer в Swagger.
+document_auth = [Depends(HTTPBearer(auto_error=False))]
+
+
 @app.post(
     "/analyze",
+    dependencies=document_auth,
     response_model=AcceptedAnalysis,
     status_code=status.HTTP_202_ACCEPTED,
     responses={
         400: {"model": ErrorResponse},
         413: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
         415: {"model": ErrorResponse},
         500: {"model": ErrorResponse},
     },
@@ -191,7 +227,7 @@ async def analyze_document(
                 if size > service.settings.max_upload_bytes:
                     raise HTTPException(
                         status_code=413,
-                        detail={"code": "upload_too_large", "message": "Файл превышает лимит 100 МБ"},
+                        detail={"code": "upload_too_large", "message": f"Файл превышает лимит {service.settings.max_upload_bytes} байт"},
                     )
                 target.write(chunk)
         if size == 0:
@@ -199,7 +235,7 @@ async def analyze_document(
                 status_code=400,
                 detail={"code": "empty_document", "message": "Загружен пустой файл"},
             )
-        record = service.submit(temp_path, filename)
+        record = await run_in_threadpool(service.submit, temp_path, filename, request.state.owner)
         temp_path = None
         return AcceptedAnalysis(
             id=record.id,
@@ -211,6 +247,8 @@ async def analyze_document(
         raise
     except UnsupportedFormatError as error:
         raise _error(error, 415) from error
+    except QueueFullError as error:
+        raise _error(error, 429) from error
     except AppError as error:
         if isinstance(error, DocumentTooLargeError):
             status_code = 413
@@ -229,7 +267,7 @@ async def analyze_document(
             temp_path.unlink(missing_ok=True)
 
 
-@app.get("/documents", response_model=DocumentListResponse, tags=["documents"])
+@app.get("/documents", dependencies=document_auth, response_model=DocumentListResponse, tags=["documents"])
 def list_documents(
     request: Request,
     limit: int = Query(50, ge=1, le=100),
@@ -237,7 +275,7 @@ def list_documents(
 ):
     """Вернуть отсортированную страницу истории анализов."""
     try:
-        records, total = _service(request).list_documents(limit, offset)
+        records, total = _service(request).list_documents(limit, offset, request.state.owner)
         return DocumentListResponse(
             items=[_list_item(record) for record in records],
             total=total,
@@ -250,6 +288,7 @@ def list_documents(
 
 @app.get(
     "/documents/{document_id}",
+    dependencies=document_auth,
     response_model=DocumentDetail,
     responses={404: {"model": ErrorResponse}},
     tags=["documents"],
@@ -257,7 +296,7 @@ def list_documents(
 def get_document(document_id: int, request: Request):
     """Вернуть состояние и результат конкретного анализа."""
     try:
-        record = _service(request).get_document(document_id)
+        record = _service(request).get_document(document_id, request.state.owner)
     except AppError as error:
         raise _error(error, 500) from error
     if record is None:

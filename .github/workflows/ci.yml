@@ -34,6 +34,7 @@ jobs:
         run: |
           export APP_MODE=mock
           python -m pytest
+          make eval-mock PYTHON=python
       - name: Check installed dependencies
         run: python -m pip check
 

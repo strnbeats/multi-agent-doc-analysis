@@ -13,7 +13,7 @@ def test_migrations_upgrade_and_downgrade(settings):
         indexes = {
             row[1] for row in connection.execute("PRAGMA index_list('documents')").fetchall()
         }
-    assert version == "0001"
+    assert version == "0002"
     assert {"ix_documents_created_at", "ix_documents_status"} <= indexes
 
     downgrade_database(settings.database_path)
@@ -59,4 +59,22 @@ def test_migration_adopts_legacy_documents_table(settings):
     Database(settings.database_path).initialize()
     with sqlite3.connect(settings.database_path) as connection:
         assert connection.execute("SELECT filename FROM documents").fetchone()[0] == "old.txt"
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0001"
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0002"
+
+
+def test_upgrade_preserves_existing_report_and_owner_boundary(settings):
+    from multi_agent_docs.database.repository import DocumentRepository
+
+    upgrade_database(settings.database_path, "0001")
+    database = Database(settings.database_path)
+    with database.connect() as connection:
+        connection.execute(
+            """INSERT INTO documents(filename, created_at, updated_at, status, result)
+               VALUES ('report.txt','2026-01-01','2026-01-01','completed',?)""",
+            ('{"final":"saved"}',),
+        )
+    repository = DocumentRepository(database)
+    repository.initialize()
+    assert repository.get_by_id(1).result == {"final": "saved"}
+    assert repository.get_by_id(1, owner="other") is None
+    assert repository.get_all(10, 0, owner="other") == ([], 0)

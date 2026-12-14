@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
@@ -37,18 +38,47 @@ class AnalysisService:
 
     def initialize(self) -> None:
         """Подготовить БД, временный каталог и фоновый worker."""
-        self.repository.initialize()
-        self.repository.mark_interrupted()
-        self.settings.upload_dir.mkdir(parents=True, exist_ok=True)
-        for stale_file in self.settings.upload_dir.glob("analysis-*"):
-            try:
-                if stale_file.is_file():
-                    stale_file.unlink()
-            except OSError:
-                logger.exception("Could not delete stale upload %s", stale_file)
-        self._stop.clear()
-        self._worker = Thread(target=self._worker_loop, name="analysis-worker", daemon=True)
-        self._worker.start()
+        db = self.settings.database_path.resolve()
+        db.parent.mkdir(parents=True, exist_ok=True)
+        # Отдельная SQLite-блокировка освобождается ОС даже после аварийного выхода.
+        lock = sqlite3.connect(str(db) + ".worker", timeout=0, check_same_thread=False)
+        try:
+            lock.execute("BEGIN EXCLUSIVE")
+            self.repository.initialize()
+            self.settings.upload_dir.mkdir(parents=True, exist_ok=True)
+            self._queue = Queue()
+            for row in self.repository.recover(self.settings.app_mode, self.settings.max_job_attempts):
+                name = row["upload_name"]
+                path = self.settings.upload_dir / name
+                if Path(name).name != name or not name.startswith("analysis-") or path.is_symlink():
+                    self.repository.fail(row["id"], "invalid_upload", "Некорректный файл задачи")
+                    self.repository.forget_upload(row["id"])
+                elif row["status"] != "queued":
+                    self._cleanup(row["id"], path)
+                elif not path.is_file():
+                    self.repository.fail(row["id"], "missing_upload", "Файл задачи недоступен")
+                    self.repository.forget_upload(row["id"])
+                else:
+                    self._queue.put((row["id"], path))
+            self._stop.clear()
+            self._worker = Thread(target=self._run_locked, args=(lock,), name="analysis-worker", daemon=True)
+            self._worker.start()
+        except BaseException:
+            lock.close()
+            raise
+
+    def _run_locked(self, lock):
+        try:
+            self._worker_loop()
+        finally:
+            lock.close()
+
+    def _cleanup(self, document_id, path):
+        try:
+            path.unlink(missing_ok=True)
+            self.repository.forget_upload(document_id)
+        except (OSError, sqlite3.Error):
+            logger.warning("Отложена очистка файла задачи %s", document_id)
 
     def shutdown(self) -> None:
         """Остановить приём фоновых задач и дождаться worker."""
@@ -57,20 +87,27 @@ class AnalysisService:
         if self._worker:
             self._worker.join(timeout=5)
 
-    def submit(self, file_path: Path, original_filename: str) -> DocumentRecord:
+    def submit(self, file_path: Path, original_filename: str, owner="") -> DocumentRecord:
         """Проверить файл, зарегистрировать задачу и поставить её в очередь."""
+        if file_path.parent.resolve() != self.settings.upload_dir.resolve() or file_path.is_symlink():
+            raise PipelineError("Некорректный каталог документа")
+        if not file_path.name.startswith("analysis-"):
+            raise PipelineError("Некорректное имя временного файла")
         validate_document(str(file_path))
-        record = self.repository.create(original_filename)
+        record = self.repository.create(
+            original_filename, owner=owner, upload_name=file_path.name,
+            mode=self.settings.app_mode, limit=self.settings.max_pending_jobs,
+        )
         self._queue.put((record.id, file_path))
         return record
 
-    def get_document(self, document_id: int) -> Optional[DocumentRecord]:
+    def get_document(self, document_id: int, owner="") -> Optional[DocumentRecord]:
         """Вернуть одну запись истории."""
-        return self.repository.get_by_id(document_id)
+        return self.repository.get_by_id(document_id, owner)
 
-    def list_documents(self, limit: int, offset: int) -> Tuple[List[DocumentRecord], int]:
+    def list_documents(self, limit: int, offset: int, owner="") -> Tuple[List[DocumentRecord], int]:
         """Вернуть страницу истории анализов."""
-        return self.repository.get_all(limit, offset)
+        return self.repository.get_all(limit, offset, owner)
 
     def is_healthy(self) -> bool:
         """Проверить repository и состояние фонового worker."""
@@ -123,10 +160,7 @@ class AnalysisService:
                 error = PipelineError()
                 self._safe_fail(document_id, error.code, error.public_message)
             finally:
-                try:
-                    file_path.unlink(missing_ok=True)
-                except OSError:
-                    logger.exception("Could not delete temporary file %s", file_path)
+                self._cleanup(document_id, file_path)
                 self._queue.task_done()
 
     def _safe_fail(self, document_id: int, code: str, message: str) -> None:

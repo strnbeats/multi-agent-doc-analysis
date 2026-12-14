@@ -22,6 +22,7 @@ class View(NamedTuple):
     final_review_status: str = ""
     final_review_doubtful_claims: str = ""
     final_review_contradictions: str = ""
+    review_summary: str = ""
 
 
 STATUS_LABELS = {
@@ -72,17 +73,18 @@ def render_document(record: DocumentDetail) -> View:
         final_review_status=review_status,
         final_review_doubtful_claims=review_doubts,
         final_review_contradictions=review_contradictions,
+        review_summary=results.final_review.verification_summary if results and results.final_review else "",
     )
 
 
-def watch_analysis(file_path, base_url, *, poll_interval=.5, max_wait=300, transport=None):
+def watch_analysis(file_path, base_url, *, poll_interval=.5, max_wait=300, transport=None, api_key=""):
     """Отправить один POST и показывать статусы; остановка ожидания не отменяет задачу."""
     if not file_path:
         yield View(None, "Сначала выберите документ.")
         return
     document_id = None
     try:
-        with AnalysisAPI(base_url, transport=transport) as api:
+        with AnalysisAPI(base_url, transport=transport, api_key=api_key) as api:
             accepted = api.submit(file_path)
             document_id = accepted.id
             yield View(document_id, f"{accepted.status.value} — {STATUS_LABELS[accepted.status.value]}")
@@ -101,11 +103,11 @@ def watch_analysis(file_path, base_url, *, poll_interval=.5, max_wait=300, trans
         yield View(document_id, f"{error}{hint}")
 
 
-def refresh_document(document_id, base_url, *, transport=None):
+def refresh_document(document_id, base_url, *, transport=None, api_key=""):
     if document_id is None or document_id < 1 or int(document_id) != document_id:
         return View(None, "Укажите положительный целочисленный ID анализа.")
     try:
-        with AnalysisAPI(base_url, transport=transport) as api:
+        with AnalysisAPI(base_url, transport=transport, api_key=api_key) as api:
             return render_document(api.get_document(int(document_id)))
     except DashboardError as error:
         return View(int(document_id), str(error))
@@ -115,14 +117,29 @@ def build_dashboard():
     # Gradio остаётся необязательной зависимостью backend и offline-тестов клиента.
     import gradio as gr
 
-    def analyze_file(file_path):
-        yield from watch_analysis(file_path, os.getenv("API_BASE_URL", "http://127.0.0.1:8000"))
+    base_url = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
-    def refresh(document_id):
-        return refresh_document(document_id, os.getenv("API_BASE_URL", "http://127.0.0.1:8000"))
+    def analyze_file(file_path, key):
+        yield from watch_analysis(file_path, base_url, api_key=key)
+
+    def refresh(document_id, key):
+        return refresh_document(document_id, base_url, api_key=key)
+
+    def history(key):
+        try:
+            with AnalysisAPI(base_url, api_key=key) as api:
+                page = api.history()
+            return [[item.id, item.filename, item.created_at.strftime("%d.%m.%Y %H:%M"),
+                     STATUS_LABELS[item.status.value], item.token_usage.total_tokens]
+                    for item in page.items], f"Показано {len(page.items)} из {page.total}"
+        except DashboardError as error:
+            return [], str(error)
 
     with gr.Blocks(title="Multi-Agent Document Dashboard") as demo:
         gr.Markdown("# Анализ документов\nЗагрузите документ и дождитесь результата анализа.")
+        gr.Markdown("В режиме real текст передаётся GigaChat. Для локальных тестов запустите backend в режиме mock.")
+        key = gr.Textbox(label="Ключ доступа к API", type="password",
+                         placeholder="В локальном режиме оставьте пустым")
         file_input = gr.File(label="Документ", file_types=[".pdf", ".txt", ".docx", ".html", ".htm", ".md", ".markdown", ".csv"], type="filepath")
         with gr.Row():
             analyze_button = gr.Button("Запустить анализ", variant="primary")
@@ -133,6 +150,7 @@ def build_dashboard():
             review_status_output = gr.Textbox(
                 label="Проверка итогового отчёта", interactive=False,
             )
+            review_summary = gr.Textbox(label="Заключение проверяющего", interactive=False)
             review_doubts_output = gr.Textbox(
                 label="Сомнительные утверждения итогового отчёта",
                 lines=4, interactive=False,
@@ -151,14 +169,21 @@ def build_dashboard():
         with gr.Tab("Статистика токенов"):
             token_output = gr.JSON(label="Общий расход")
             agent_output = gr.JSON(label="Расход по агентам")
+        with gr.Tab("История"):
+            history_button = gr.Button("Загрузить последние 50 анализов")
+            history_status = gr.Textbox(label="История анализов", interactive=False)
+            history_table = gr.Dataframe(headers=["ID", "Файл", "Время UTC", "Статус", "Токены"],
+                                         interactive=False)
+            gr.Markdown("Чтобы открыть результат, укажите ID выше и нажмите «Обновить по ID».")
+            history_button.click(history, inputs=key, outputs=[history_table, history_status])
         # Порядок соответствует полям View: оба обработчика возвращают все поля.
         outputs = [
             document_id, status_output, analysis_output, summary_output,
             fact_output, final_output, token_output, agent_output,
-            review_status_output, review_doubts_output, review_contradictions_output,
+            review_status_output, review_doubts_output, review_contradictions_output, review_summary,
         ]
-        analyze_button.click(analyze_file, inputs=file_input, outputs=outputs)
-        refresh_button.click(refresh, inputs=document_id, outputs=outputs)
+        analyze_button.click(analyze_file, inputs=[file_input, key], outputs=outputs)
+        refresh_button.click(refresh, inputs=[document_id, key], outputs=outputs)
     return demo
 
 
