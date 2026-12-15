@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from time import sleep, time
+from threading import Lock
 from typing import Protocol
 
 import httpx
@@ -119,7 +120,8 @@ class GigaChatClient:
     def tool_turn(self, request: Chat) -> ToolTurn:
         """Сохранить сообщение целиком для продолжения диалога с функцией."""
         try:
-            response = self._client.chat(request)
+            with self._request_lock:
+                response = self._client.chat(request)
             return ToolTurn(response.choices[0].message, TokenCount(
                 input_tokens=response.usage.prompt_tokens,
                 output_tokens=response.usage.completion_tokens,
@@ -129,6 +131,8 @@ class GigaChatClient:
             raise LLMError() from error
 
     def __init__(self, settings: Settings):
+        # Один сеанс SDK обслуживает несколько обработчиков фрагментов.
+        self._request_lock = Lock()
         self.model = settings.gigachat_model
         try:
             self._client = GigaChat(
@@ -152,7 +156,8 @@ class GigaChatClient:
             if system_prompt:
                 messages.append(Messages(role=MessagesRole.SYSTEM, content=system_prompt))
             messages.append(Messages(role=MessagesRole.USER, content=prompt))
-            response = self._client.chat(Chat(messages=messages))
+            with self._request_lock:
+                response = self._client.chat(Chat(messages=messages))
             return LLMAnswer(
                 content=(response.choices[0].message.content or "") if response.choices else "",
                 usage=TokenCount(
@@ -166,7 +171,8 @@ class GigaChatClient:
 
     def count_tokens(self, text: str) -> int:
         try:
-            result = self._client.tokens_count([text], model=self.model)
+            with self._request_lock:
+                result = self._client.tokens_count([text], model=self.model)
             return result[0].tokens
         except Exception as error:
             raise LLMError("Не удалось определить размер документа") from error
