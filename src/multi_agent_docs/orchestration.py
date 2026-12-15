@@ -22,6 +22,7 @@ from .agents.final_verification import (
 )
 from .agents.report_repair import repair_report
 from .errors import PipelineError
+from .llm.client import RetryingLLM
 from .models import DocumentMetadata, FactCheckResult, TokenUsage
 
 logger = logging.getLogger(__name__)
