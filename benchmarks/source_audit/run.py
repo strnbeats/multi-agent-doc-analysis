@@ -23,6 +23,8 @@ def main():
     parser.add_argument("sources", type=Path)
     parser.add_argument("log", type=Path)
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--focus", choices=("general", "terminology"), default="general")
+    parser.add_argument("--article", choices=ARTICLES, action="append")
     args = parser.parse_args()
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     client = get_default_client()
@@ -31,13 +33,15 @@ def main():
     if args.log.exists():
         for line in args.log.read_text().splitlines():
             row = json.loads(line)
-            if row["revision"] != revision or row["model"] != client.model:
+            if row["revision"] != revision or row["model"] != client.model or row.get("focus", "general") != args.focus:
                 raise ValueError("Use a new log for a different version or model")
             if "issues" in row:
                 done.add((row["article"], row["mode"], row["repeat"], row["sha256"]))
     with args.log.open("a", encoding="utf-8") as log:
         for repeat in range(1, args.repeat + 1):
-            for index, (name, article) in enumerate(ARTICLES.items()):
+            selected = ((name, article) for name, article in ARTICLES.items()
+                        if args.article is None or name in args.article)
+            for index, (name, article) in enumerate(selected):
                 path = args.sources / f"{name}.pdf"
                 pages = pdf_pages(path)
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -46,10 +50,10 @@ def main():
                         continue
                     audit = SourceAudit(TokenUsage())
                     row = dict(name=name, article=article, mode=mode, repeat=repeat, revision=revision,
-                               model=client.model, sha256=digest, pages=len(pages))
+                               model=client.model, focus=args.focus, sha256=digest, pages=len(pages))
                     start = perf_counter()
                     try:
-                        row["issues"] = [i.model_dump() for i in review_source(pages, client, mode, audit)]
+                        row["issues"] = [i.model_dump() for i in review_source(pages, client, mode, audit, focus=args.focus)]
                     except Exception as error:
                         row["error"] = type(error).__name__
                     row.update(usage=audit.usage.model_dump(), calls=audit.calls,

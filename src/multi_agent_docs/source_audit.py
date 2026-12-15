@@ -23,6 +23,15 @@ Use physical PDF page numbers from the supplied data. If uncertain, omit.
 Keep at most 18 issues. Return JSON only."""
 
 
+TERMINOLOGY = """Scope this audit to corrupted technical nomenclature and distorted
+technical descriptions of methods or metrics. Check expansions of abbreviations
+and look for passages where ordinary synonyms have displaced terms of art.
+Identify individually recoverable replacements. Omit typography, PDF-extraction
+noise, equations without a language defect, incomplete methodological reporting,
+and mere stylistic criticism. Prefer findings where you can name the intended
+technical concept. Search the entire supplied text within this scope."""
+
+
 class Issue(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     page: int = Field(gt=0)
@@ -104,17 +113,20 @@ class SourceAudit:
         raise AssertionError("unreachable")
 
 
-def review_source(pages, client, mode, audit=None):
+def review_source(pages, client, mode, audit=None, *, focus="general"):
     """Run a single reviewer or page scouts followed by an evidence reviewer."""
     llm = RetryingLLM(client)
     audit = audit if audit is not None else SourceAudit(TokenUsage())
+    if focus not in {"general", "terminology"}:
+        raise ValueError("Unknown source audit focus")
+    task = TASK + ("\n" + TERMINOLOGY if focus == "terminology" else "")
     if mode == "single":
-        return audit.request(llm, "Single", TASK, {"pages": pages}, pages)
+        return audit.request(llm, "Single", task, {"pages": pages}, pages)
     if mode != "graph":
         raise ValueError("Expected single or graph")
     candidates = []
     for batch in page_batches(pages):
-        candidates.extend(audit.request(llm, "Section Reviewer", TASK, {"pages": batch}, batch))
+        candidates.extend(audit.request(llm, "Section Reviewer", task, {"pages": batch}, batch))
     unique = {}
     for item in candidates:
         key = (item.page, re.sub(r"\W+", "", item.quote.casefold()),
@@ -133,7 +145,7 @@ def review_source(pages, client, mode, audit=None):
                     excerpts.append({"page": page, "text": text[max(0, pos - 350):pos + len(quote) + 350]})
         findings.extend(audit.request(
             llm, "Evidence Reviewer",
-            TASK + "\nIndependently judge these candidates. Keep each grounded technical defect, "
+            task + "\nIndependently judge these candidates. Keep each grounded technical defect, "
             "including misleading standard-term substitutions. Reject unsupported suspicions. "
             "Do not replace an exact candidate quote with a paraphrase.",
             {"candidates": [item.model_dump() for item in group], "excerpts": excerpts}, pages, 8,
@@ -153,12 +165,13 @@ def main():
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("pdf", type=Path)
     parser.add_argument("--mode", choices=("single", "graph"), default="graph")
+    parser.add_argument("--focus", choices=("general", "terminology"), default="general")
     args = parser.parse_args()
     pages = pdf_pages(args.pdf)
     if not any(pages.values()):
         parser.error("The PDF has no extractable text")
     audit = SourceAudit(TokenUsage())
-    issues = review_source(pages, get_default_client(), args.mode, audit)
+    issues = review_source(pages, get_default_client(), args.mode, audit, focus=args.focus)
     print(json.dumps({"issues": [i.model_dump() for i in issues], "pages": len(pages),
                       "calls": audit.calls, "usage": audit.usage.model_dump()},
                      ensure_ascii=False, indent=2))
