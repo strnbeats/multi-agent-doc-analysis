@@ -1,10 +1,10 @@
 
 # Live-результаты summarizer (GigaChat) — фикстуры 01–10
 
-**Режим:** live (`APP_MODE=real`), модель `GigaChat-3-Ultra`, дата 2026-11-06.  
-**Шаг:** только `summary` (остальные агенты не оцениваются).  
-**Фикстуры:** [`docs/datasets/01–10`](./datasets/).  
-**Разметка must-include / must-not:** [`summarizer-annotations.md`](./summarizer-annotations.md).  
+**Режим:** live (`APP_MODE=real`), модель `GigaChat-3-Ultra`, дата 2026-11-06.\
+**Шаг:** только `summary` (остальные агенты не оцениваются).\
+**Фикстуры:** [`docs/datasets/01–10`](./datasets/).\
+**Разметка must-include / must-not:** [`summarizer-annotations.md`](./summarizer-annotations.md).\
 **Сырые JSON:** `internal/live-pipeline-run/*.json` (поле `summary`).
 
 Шкала: **pass** / **partial** / **fail**.
@@ -67,5 +67,3 @@
 ### 10 — `10-bilingual-borderline.txt` → **pass**
 - **Output:** RU 1 окт / offline+3 яз. vs EN GA 15 окт / offline later / 2 яз.
 - **vs must-include / must-not:** RU↔EN расхождения названы. Лёгкий уклон к EN/FAQ как «более точным» — допустимо для summary, без канонизации одной версии.
-
-
