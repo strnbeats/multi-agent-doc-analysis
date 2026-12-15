@@ -16,6 +16,7 @@ from .agents.final_verification import (
     route_review,
     source_budget,
     verify_final,
+    verify_report,
 )
 from .agents.summary import summary
 from .errors import PipelineError
@@ -83,7 +84,7 @@ def _verify_with_budget(state, config):
         size = options["source_tokens"]
         if size >= options["review_budget"] or size > source_budget(state, options):
             return empty_review(state["token_usage"])
-    return verify_final(state)
+    return verify_report(state)
 
 
 def _compile(nodes, edges):

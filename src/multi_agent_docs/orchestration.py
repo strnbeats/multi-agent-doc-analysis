@@ -11,8 +11,8 @@ from typing import Any, Dict, Iterable, Optional, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from .agents.final_evidence import select_sources
+from .agents.final_verification import check_report, source_budget
 from .errors import DocumentTooLargeError, LLMError, PipelineError
-from .graph import mark_needs_review, mark_no_flags, route_review, source_budget, verify_final
 from .ingestion.chunking import count_document_tokens
 from .llm.client import RetryingLLM, TransientLLMError
 from .models import DocumentMetadata, FactCheckResult, TokenUsage
@@ -208,14 +208,6 @@ def _numbers(text: str) -> set[str]:
     return set(re.findall(r"(?<!\w)\d+(?:\.\d+)*(?!\w)", text.replace(",", ".")))
 
 
-def _check_report(result, sources, final):
-    """Проверить ещё одну версию теми же узлами и правилами короткого графа."""
-    checked = verify_final({**result, "source_chunks": sources, "final": final})
-    result["token_usage"] = checked["token_usage"]
-    mark = mark_no_flags if route_review(checked) == "no_flags" else mark_needs_review
-    return mark(checked)["final_review"]
-
-
 def _sentences(text: str) -> list[str]:
     return re.split(r"(?<=[.!?])\s+|\n+", text.strip())
 
@@ -228,7 +220,7 @@ def _review_long_document(state, result, config):
     if "source_tokens" in options and options["source_tokens"] <= budget:
         logger.info("Проверка по полному документу")
         sources = [{"chunk_id": "document", "text": state["text"]}]
-        result["final_review"] = _check_report(result, sources, result["final"])
+        result["final_review"] = check_report(result, sources, result["final"])
         return sources
 
     sources, references = select_sources(state["chunks"], result["final"], budget)
@@ -245,7 +237,7 @@ def _review_long_document(state, result, config):
         "укажи их идентификаторы в замечаниях. Проверь расхождения между частями. "
         "Отсутствие сведений в выборке не доказывает ошибку отчёта.\n"
     )
-    review = _check_report(result, sources, instruction + result["final"])
+    review = check_report(result, sources, instruction + result["final"])
     if review["status"] != "not_evaluated":
         review["doubtful_claims"].insert(0, "Частичная проверка. Подбор по совпадениям: " + references)
         review["status"] = "needs_review"
@@ -313,7 +305,7 @@ def _repair_report(result, sources, config):
         llm.received = TokenUsage()
         count_document_tokens(candidate, llm, options["review_budget"] - options["source_tokens"])
         logger.info("Повторная проверка после исправления отчёта")
-        checked = _check_report(result, sources, candidate)
+        checked = check_report(result, sources, candidate)
         if checked["status"] == "no_flags":
             result.update(final=candidate, final_review=checked)
     except DocumentTooLargeError:

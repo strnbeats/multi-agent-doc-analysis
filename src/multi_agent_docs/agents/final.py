@@ -19,8 +19,6 @@ SYSTEM_PROMPT = """
 def final_agent(state: FinalInput) -> FinalOutput:
     """Собрать анализ, summary и фактчек в итоговый ответ."""
     fact_check = state["fact_check"]
-    doubtful_claims = fact_check["doubtful_claims"]
-    contradictions = fact_check["contradictions"]
 
     prompt = f"""
 Сформируй итоговый результат анализа документа.
@@ -44,7 +42,16 @@ def final_agent(state: FinalInput) -> FinalOutput:
     answer = state["llm"].ask(prompt, system_prompt=SYSTEM_PROMPT)
     state["token_usage"].add("Final", answer.usage)
 
-    # Сохраняем замечания дословно, независимо от ответа языковой модели.
+    return {
+        "final": answer.content + warning_appendix(fact_check),
+        "token_usage": state["token_usage"],
+    }
+
+
+def warning_appendix(fact_check):
+    """Дословный блок предупреждений для формирования отчёта и контроля сохранности."""
+    doubtful_claims = fact_check["doubtful_claims"]
+    contradictions = fact_check["contradictions"]
     audit_sections = []
 
     if doubtful_claims:
@@ -59,12 +66,6 @@ def final_agent(state: FinalInput) -> FinalOutput:
         items = "\n".join(f"- {item}" for item in contradictions)
         audit_sections.append("### Обнаруженные противоречия\n" + items)
 
-    final_text = answer.content
-    if audit_sections:
-        final_text += "\n\n## Обязательные замечания Fact Checker\n\n"
-        final_text += "\n\n".join(audit_sections)
-
-    return {
-        "final": final_text,
-        "token_usage": state["token_usage"],
-    }
+    if not audit_sections:
+        return ""
+    return "\n\n## Обязательные замечания Fact Checker\n\n" + "\n\n".join(audit_sections)
