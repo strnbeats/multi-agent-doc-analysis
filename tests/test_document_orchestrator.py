@@ -109,7 +109,7 @@ def test_summary_only_error_reaches_report(tmp_path, settings):
             answer = super().ask(prompt, system_prompt=system_prompt)
             if prompt.startswith("Сожми"):
                 answer.content = "Получено 99 заявок."
-            if '"summary": "Получено 99 заявок."' in prompt:
+            if '"summary": "Получено 99 заявок."' in prompt and '"source_text":' in prompt:
                 assert "12 заявок" in prompt
                 payload = json.loads(answer.content)
                 payload["contradictions"] = ["99 вместо 12"]

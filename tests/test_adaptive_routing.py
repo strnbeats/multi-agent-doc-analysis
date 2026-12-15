@@ -98,3 +98,17 @@ def test_headings_alone_do_not_get_clean_review():
                           [{"chunk_id": "doc", "text": SOURCE}], "## Итоговый отчёт\n**Вывод**")
     assert review["status"] == "not_evaluated"
     client.ask.assert_not_called()
+
+
+def test_final_keeps_warnings_separate_from_service_metadata():
+    from multi_agent_docs.agents.final import final_agent
+    client = Mock(wraps=MockLLMClient())
+    result = final_agent(dict(
+        analysis=SOURCE, summary=SOURCE, llm=client, token_usage=TokenUsage(),
+        fact_check=dict(verification_summary="Служебное заключение", doubtful_claims=["Сомнение"],
+                        contradictions=["Расхождение"],
+                        neuroslop=dict(probability=0.1, explanation="Служебная оценка"))))
+    prompt = client.ask.call_args.args[0]
+    assert "Служебное заключение" not in prompt and "Служебная оценка" not in prompt
+    for warning in ("Сомнение", "Расхождение"):
+        assert warning in prompt and warning in result["final"]
