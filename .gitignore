@@ -230,3 +230,5 @@ evaluation/runs/
 
 # Local final verification benchmark checkpoints and reports
 data/final-benchmark/
+
+data/*.db.*backup*

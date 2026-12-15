@@ -185,6 +185,7 @@ document_auth = [Depends(HTTPBearer(auto_error=False))]
 )
 async def analyze_document(
     request: Request,
+    check_references: bool = Query(False, description="Сверить до 20 ID с arXiv в режиме real"),
     file: UploadFile = File(..., description="PDF, TXT, DOCX, HTML (.html/.htm), Markdown (.md/.markdown) или CSV"),
 ):
     """Принять документ, ограничить загрузку и поставить анализ в очередь."""
@@ -220,7 +221,7 @@ async def analyze_document(
     try:
         with tempfile.NamedTemporaryFile(
             dir=service.settings.upload_dir,
-            prefix="analysis-",
+            prefix="analysis-arxiv-" if check_references else "analysis-local-",
             suffix=f".{file_type}",
             delete=False,
         ) as target:

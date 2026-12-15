@@ -47,12 +47,13 @@ class AnalysisAPI:
         except ValueError as error:
             raise DashboardError("API вернул ответ несовместимого формата.") from error
 
-    def submit(self, file_path: str) -> AcceptedAnalysis:
+    def submit(self, file_path: str, *, check_references=False) -> AcceptedAnalysis:
         path = Path(file_path)
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         try:
             with path.open("rb") as source:
-                return self._request("POST", "/analyze", AcceptedAnalysis,
+                url = "/analyze?check_references=true" if check_references else "/analyze"
+                return self._request("POST", url, AcceptedAnalysis,
                                      files={"file": (path.name, source, mime)})
         except OSError as error:
             raise DashboardError("Не удалось прочитать загруженный файл.") from error

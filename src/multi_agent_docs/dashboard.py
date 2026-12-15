@@ -88,7 +88,7 @@ def render_document(record: DocumentDetail) -> View:
     )
 
 
-def watch_analysis(file_path, base_url, *, poll_interval=.5, max_wait=300, transport=None, api_key=""):
+def watch_analysis(file_path, base_url, *, check_references=False, poll_interval=.5, max_wait=300, transport=None, api_key=""):
     """Отправить один POST и показывать статусы; остановка ожидания не отменяет задачу."""
     if not file_path:
         yield View(None, "Сначала выберите документ.")
@@ -96,7 +96,7 @@ def watch_analysis(file_path, base_url, *, poll_interval=.5, max_wait=300, trans
     document_id = None
     try:
         with AnalysisAPI(base_url, transport=transport, api_key=api_key) as api:
-            accepted = api.submit(file_path)
+            accepted = api.submit(file_path, check_references=check_references)
             document_id = accepted.id
             yield View(document_id, f"{accepted.status.value} — {STATUS_LABELS[accepted.status.value]}", stages=timeline(status="queued"))
             deadline = time.monotonic() + max_wait
@@ -176,8 +176,8 @@ def build_dashboard():
                              fact_check=facts, stages=view.stages or timeline(),
                              links=view.links or placeholder)
 
-    def analyze_file(file_path, key):
-        for view in watch_analysis(file_path, base_url, api_key=key):
+    def analyze_file(file_path, key, lookup):
+        for view in watch_analysis(file_path, base_url, api_key=key, check_references=lookup):
             yield display(view)
 
     def refresh(document_id, key):
@@ -203,6 +203,8 @@ def build_dashboard():
                 file_input = gr.File(show_label=False, elem_id="source", height=155,
                                      file_types=[".pdf", ".txt", ".docx", ".html", ".htm", ".md", ".markdown", ".csv"],
                                      type="filepath")
+                lookup = gr.Checkbox(label="Сверить первых авторов с arXiv", value=False,
+                                     info="В режиме real отправим до 20 ID в arXiv. Проверка расходует токены GigaChat.")
                 analyze_button = gr.Button("Запустить анализ  →", variant="primary", elem_id="submit-doc")
                 gr.HTML("<p>В режиме real текст передаётся GigaChat. В режиме mock используются тестовые ответы.</p>")
                 with gr.Accordion("Доступ к API", open=False):
@@ -262,7 +264,7 @@ def build_dashboard():
             review_status_output, review_doubts_output, review_contradictions_output, review_summary,
             stages, links,
         ]
-        analyze_button.click(analyze_file, inputs=[file_input, key], outputs=outputs, show_progress="hidden")
+        analyze_button.click(analyze_file, inputs=[file_input, key, lookup], outputs=outputs, show_progress="hidden")
         refresh_button.click(refresh, inputs=[document_id, key], outputs=outputs, show_progress="hidden")
     return demo
 

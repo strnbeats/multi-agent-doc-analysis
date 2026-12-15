@@ -1,4 +1,5 @@
 import logging
+from dataclasses import replace
 import sqlite3
 from pathlib import Path
 from queue import Queue
@@ -137,7 +138,9 @@ class AnalysisService:
                 self._active = (document_id, progress)
                 self.repository.mark_running(document_id)
                 with progress.track():
-                    output = self.runner(str(file_path), self.llm_factory(), self.settings)
+                    # The server-generated upload name persists the opt-in across queue recovery.
+                    settings = replace(self.settings, check_references=file_path.name.startswith("analysis-arxiv-"))
+                    output = self.runner(str(file_path), self.llm_factory(), settings)
                 result = {
                     "progress": progress.snapshot(),
                     "analysis": output.analysis,

@@ -39,6 +39,7 @@ class Settings:
     max_job_attempts: int = 1
     reduction_context_tokens: int = 32768
     adaptive_routing: bool = True
+    check_references: bool = False
 
     def __post_init__(self) -> None:
         """Проверить согласованность настроек после создания."""

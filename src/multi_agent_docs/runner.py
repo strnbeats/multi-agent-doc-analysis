@@ -5,7 +5,9 @@ from time import perf_counter
 
 from .config import Settings
 from .agents.analyzer.tools import locate_quotes
-from .progress import stage
+from .progress import stage, fragment
+from .bibliography import appendix
+from .source_audit import normalize, pdf_pages
 from .graph import app, chunk_app, synthesis_app
 from .ingestion.chunking import count_document_tokens, split_document
 from .ingestion.loader import load_document
@@ -83,6 +85,20 @@ def run_document(
             },
         },
     )
+    if settings.check_references and settings.app_mode == "real":
+        usage = result["token_usage"]
+        client = llm.client
+        fragment(0, 0)
+        with stage("References"):
+            try:
+                pdf = str(file_path).lower().endswith(".pdf")
+                pages = pdf_pages(file_path) if pdf else {1: normalize(text)}
+                note = appendix(pages, client, usage, pdf)
+            except Exception:
+                logger.warning("Сверка arXiv прервана")
+                note = "## Сверка arXiv\n\nПроверка недоступна."
+        result["final"] += "\n\n" + note
+
     review = result.get("final_review")
     output = PipelineResult(
         analysis=locate_quotes(result["analysis"], text),

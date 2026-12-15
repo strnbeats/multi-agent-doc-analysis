@@ -4,7 +4,7 @@ from html import escape
 
 from .reports import MIME, export_report
 
-STAGES = {"Verbatim": "Дословная справка", "Summary Check": "Сверка сводки", "Prepare": "Подготовка", "Analyzer": "Анализ", "Summary": "Сводка",
+STAGES = {"References": "arXiv", "Verbatim": "Дословная справка", "Summary Check": "Сверка сводки", "Prepare": "Подготовка", "Analyzer": "Анализ", "Summary": "Сводка",
           "Fact Checker": "Фактчек", "Reduce": "Сведение", "Final": "Отчёт",
           "Final Verification": "Проверка", "Final Repair": "Правка"}
 DEFAULT = ["Analyzer", "Summary", "Fact Checker", "Final", "Final Verification"]
@@ -37,6 +37,8 @@ def timeline(events=(), status="", filename=""):
         order = ["Analyzer", "Fact Checker", "Summary", "Summary Check", "Final", "Final Verification"]
     if any(e.stage == "Final Repair" for e in events):
         order.append("Final Repair")
+    if any(e.stage == "References" for e in events):
+        order.append("References")
     last = events[-1] if events else None
     description = {"queued": "В очереди", "running": "Обработка", "failed": "Ошибка анализа",
                    "completed": "Завершено" if events else "Нет журнала этапов"}.get(status, "Ожидание файла")
