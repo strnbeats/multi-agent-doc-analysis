@@ -1,0 +1,22 @@
+[
+{"id":1,"key":["Лукина секретарь","отказ 7 млн","заседание намечено 14 мая"],"before":{"missing":[],"unsupported":["назначение секретаря","голосование"]},"final":{"missing":[],"unsupported":[]}},
+{"id":2,"key":["Север 06:00 −12 °C","вероятно −5 °C к полудню"],"before":{"missing":[],"unsupported":["планируемая температура"]},"final":{"missing":[],"unsupported":[]}},
+{"id":3,"key":["48 насосов до 03.09.2027 только при 30%","аванс не поступил"],"before":{"missing":[],"unsupported":["задержка","сомнения в сроке"]},"final":{"missing":[],"unsupported":[]}},
+{"id":4,"key":["январь 2,4 млн руб.","февраль 1,9 млн руб.","прибыль не раскрыта"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":5,"key":["мнение Фомина о премьере","812 входов"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":6,"key":["Л-8","450 Вт","нагрузка 12 кг","масса 2 кг"],"before":{"missing":[],"unsupported":["параметры утверждены"]},"final":{"missing":[],"unsupported":[]}},
+{"id":7,"key":["с 1 июня будни 09:30","суббота без изменений"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":8,"key":["акт 51 от 8 марта 63","накладная той же партии 67","причина неизвестна"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":9,"key":["А 0,7 г","Б 0,07 г","без второго взвешивания"],"before":{"missing":[],"unsupported":["процедура незавершена"]},"final":{"missing":[],"unsupported":[]}},
+{"id":10,"key":["адресат Илья","подписала Вера Соколова","отправить до пятницы","автор Антон Соколов"],"before":{"missing":[],"unsupported":["согласование сметы"]},"final":{"missing":[],"unsupported":[]}},
+{"id":11,"key":["37 участников снижение на 8 мс","тренировки лишь гипотеза"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":12,"key":["мнение Миронова о второй части","тираж второй 3200"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":13,"key":["4.2 Linux 12 октября","план Windows 4.3","дата 4.3 отсутствует"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":14,"key":["монтаж 81000 ₽","доставка 9000 ₽","обе без НДС"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":15,"key":["К-14 Омск 23:55","Томск 07:10 следующего дня","местное время"],"before":{"missing":[],"unsupported":["полёт"]},"final":{"missing":[],"unsupported":["в тексте приведена продолжительность","указан часовой пояс"]}},
+{"id":16,"key":["мэрия около 90","застройщик 92","уточнение ожидается в апреле"],"before":{"missing":[],"unsupported":["план проверки"]},"final":{"missing":[],"unsupported":["уточнение обозначено планом"]}},
+{"id":17,"key":["+2…+6 °C до 36 часов","после открытия до 4 часов"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":18,"key":["заказчик ООО Клён","15 м","2,5 мм²"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":19,"key":["7 июля 11 км","мнение лучший маршрут","план завтра 6 км"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":[]}},
+{"id":20,"key":["Восток план 80 т","Восток факт 71 т","Запад план 65 т","Запад факт 69 т"],"before":{"missing":[],"unsupported":[]},"final":{"missing":[],"unsupported":["показатели именно производственные"]}}
+]

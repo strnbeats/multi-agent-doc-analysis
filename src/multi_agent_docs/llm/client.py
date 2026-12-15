@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from time import sleep, time
@@ -55,6 +56,13 @@ class TransientLLMError(LLMError):
     """Временный сбой после исчерпания технических повторов."""
 
 
+@dataclass
+class ToolTurn:
+    """Ответ SDK с историей вызова, включая functions_state_id."""
+    message: Messages
+    usage: TokenCount
+
+
 class RetryingLLM:
     """Повторять только один запрос, не перезапуская узел или исправление JSON."""
 
@@ -83,7 +91,10 @@ class RetryingLLM:
                 usage.add("request", answer.usage)
                 if self.received is not None:
                     self.received.add("request", answer.usage)
-                if answer.content.strip():
+                if isinstance(answer, ToolTurn):
+                    if answer.message.function_call or answer.message.content.strip():
+                        return ToolTurn(answer.message, usage.by_agent["request"])
+                elif answer.content.strip():
                     return LLMAnswer(content=answer.content, usage=usage.by_agent["request"])
                 if attempt == 2:
                     raise TransientLLMError("Модель вернула пустой ответ")
@@ -99,8 +110,24 @@ class RetryingLLM:
     def count_tokens(self, text: str) -> int:
         return self._call(self.client.count_tokens, text)
 
+    def tool_turn(self, request: Chat) -> ToolTurn:
+        """Повторять только текущий шаг диалога с инструментом."""
+        return self._call(self.client.tool_turn, request)
+
 
 class GigaChatClient:
+    def tool_turn(self, request: Chat) -> ToolTurn:
+        """Сохранить сообщение целиком для продолжения диалога с функцией."""
+        try:
+            response = self._client.chat(request)
+            return ToolTurn(response.choices[0].message, TokenCount(
+                input_tokens=response.usage.prompt_tokens,
+                output_tokens=response.usage.completion_tokens,
+                total_tokens=response.usage.total_tokens,
+            ))
+        except Exception as error:
+            raise LLMError() from error
+
     def __init__(self, settings: Settings):
         self.model = settings.gigachat_model
         try:
