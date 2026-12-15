@@ -3,7 +3,8 @@ import json
 from ..agent_contracts import FactCheckerInput, FactCheckerOutput, agent_node
 from ..models import FactCheckResult
 from ._verification import REPAIR_SYSTEM_PROMPT, InvalidFactCheck, json_payload
-from .final_verification import check_final_claims as check_final_claims
+from .final_evidence import sentences
+from .final_verification import request_review, review_draft
 
 SYSTEM_PROMPT = """
 Ты — агент проверки фактической точности анализа и краткого содержания
@@ -483,3 +484,24 @@ def fact_checker(state: FactCheckerInput) -> FactCheckerOutput:
         "fact_check": result.model_dump(),
         "token_usage": state["token_usage"],
     }
+
+
+@agent_node("fact_checker")
+def check_final_claims(state: FactCheckerInput) -> FactCheckerOutput:
+    """Адаптер прежнего интерфейса для вызовов вне графа v1."""
+    report = state["analysis"]
+    claims = sentences(report)
+    try:
+        response = request_review(
+            state, f'[document]\n{state["text"]}', report, claims, agent="Fact Checker",
+            extra_schema='\nДобавь "neuroslop": {"probability": число от 0 до 1, '
+                         '"explanation": "оценка шаблонности исходника"}.',
+        )
+        payload = response.model_dump()
+        if response.checks:
+            sources = [{"chunk_id": "document", "text": state["text"]}]
+            payload.update(review_draft(response, claims, sources))
+        result = FactCheckResult.model_validate(payload)
+    except ValueError as error:
+        raise InvalidFactCheck(state["token_usage"]) from error
+    return {"fact_check": result.model_dump(), "token_usage": state["token_usage"]}
