@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -24,7 +25,7 @@ class Settings:
     max_document_tokens: int
     chunk_target_tokens: int
     chunk_overlap_tokens: int
-    gigachat_credentials: str | None
+    gigachat_credentials: str | None = field(repr=False)
     gigachat_scope: str
     gigachat_model: str
     gigachat_verify_ssl: bool
@@ -32,8 +33,19 @@ class Settings:
     final_review_context_tokens: int = 32_768
     gigachat_ca_bundle_file: Path | None = None
 
+    api_keys: dict[str, str] = field(default_factory=dict, repr=False)
+    max_pending_jobs: int = 32
+    max_job_attempts: int = 1
+
     def __post_init__(self) -> None:
         """Проверить согласованность настроек после создания."""
+        keys = self.api_keys
+        if not isinstance(keys, dict) or any(
+            not isinstance(user, str) or not user.strip() or not isinstance(key, str)
+            or not key.isascii() or not key.isprintable() or " " in key or len(key) < 32
+            for user, key in keys.items()
+        ) or len(set(keys.values())) != len(keys):
+            raise ValueError("API_KEYS должен содержать уникальные ключи длиной от 32 символов")
         if self.app_mode not in {"real", "mock"}:
             raise ValueError("APP_MODE должен быть real или mock")
         if self.chunk_overlap_tokens >= self.chunk_target_tokens:
@@ -47,6 +59,9 @@ class Settings:
         ca_bundle_file = os.getenv("GIGACHAT_CA_BUNDLE_FILE")
 
         return cls(
+            api_keys=json.loads(os.getenv("API_KEYS") or "{}"),
+            max_pending_jobs=_int_setting("MAX_PENDING_JOBS", 32),
+            max_job_attempts=_int_setting("MAX_JOB_ATTEMPTS", 1),
             app_mode=os.getenv("APP_MODE", "real").lower(),
             database_path=Path(os.getenv("DATABASE_PATH", "data/app.db")),
             upload_dir=Path(os.getenv("UPLOAD_DIR", "data/jobs")),

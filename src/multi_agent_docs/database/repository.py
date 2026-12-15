@@ -3,7 +3,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..errors import StorageError
+from ..errors import QueueFullError, StorageError
 from ..models import DocumentRecord, DocumentStatus, TokenUsage
 from .db import Database
 
@@ -25,23 +25,63 @@ class DocumentRepository:
         except sqlite3.Error as error:
             raise StorageError() from error
 
-    def create(self, filename: str) -> DocumentRecord:
+    def create(self, filename: str, *, owner="", upload_name=None, mode=None, limit=None) -> DocumentRecord:
         """Создать запись анализа в статусе queued."""
         now = utc_now().isoformat()
         try:
             with self.database.connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if limit is not None and connection.execute(
+                    """SELECT count(*) FROM documents WHERE status IN ('queued', 'running')
+                       AND run_mode IS ?""", (mode,)
+                ).fetchone()[0] >= limit:
+                    raise QueueFullError()
                 cursor = connection.execute(
-                    "INSERT INTO documents(filename, created_at, updated_at, status) VALUES (?, ?, ?, ?)",
-                    (filename, now, now, DocumentStatus.QUEUED.value),
+                    """INSERT INTO documents(filename, created_at, updated_at, status,
+                                             owner, upload_name, run_mode)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (filename, now, now, DocumentStatus.QUEUED.value, owner, upload_name, mode),
                 )
                 document_id = cursor.lastrowid
-            return self.get_by_id(document_id)  # type: ignore[arg-type]
+                row = connection.execute("SELECT * FROM documents WHERE id=?", (document_id,)).fetchone()
+                return self._to_record(row)
         except sqlite3.Error as error:
             raise StorageError() from error
 
     def mark_running(self, document_id: int) -> None:
         """Перевести анализ в статус running."""
-        self._update_status(document_id, DocumentStatus.RUNNING)
+        try:
+            with self.database.connect() as connection:
+                changed = connection.execute(
+                    """UPDATE documents SET status='running', attempts=attempts+1, updated_at=?
+                       WHERE id=? AND status='queued'""", (utc_now().isoformat(), document_id)
+                )
+                if not changed.rowcount:
+                    raise StorageError()
+        except sqlite3.Error as error:
+            raise StorageError() from error
+
+    def recover(self, mode, max_attempts):
+        """Восстановить очередь текущего режима до запуска единственного worker."""
+        with self.database.connect() as connection:
+            connection.execute(
+                """UPDATE documents SET status='failed', updated_at=?, error_code='backend_restarted',
+                   error_message='Анализ прерван. Повторите загрузку.'
+                   WHERE status IN ('running','queued') AND
+                   (upload_name IS NULL OR run_mode IS NULL OR (run_mode=? AND attempts>=?))""",
+                (utc_now().isoformat(), mode, max_attempts),
+            )
+            connection.execute(
+                "UPDATE documents SET status='queued' WHERE status='running' AND run_mode=?", (mode,)
+            )
+            return connection.execute(
+                """SELECT id, upload_name, status FROM documents
+                   WHERE run_mode=? AND upload_name IS NOT NULL ORDER BY id""", (mode,)
+            ).fetchall()
+
+    def forget_upload(self, document_id):
+        with self.database.connect() as connection:
+            connection.execute("UPDATE documents SET upload_name=NULL WHERE id=?", (document_id,))
 
     def complete(
         self,
@@ -110,29 +150,31 @@ class DocumentRepository:
         except sqlite3.Error as error:
             raise StorageError() from error
 
-    def get_by_id(self, document_id: int) -> Optional[DocumentRecord]:
+    def get_by_id(self, document_id: int, owner="") -> Optional[DocumentRecord]:
         """Получить анализ по идентификатору."""
         try:
             with self.database.connect() as connection:
                 row = connection.execute(
-                    "SELECT * FROM documents WHERE id = ?", (document_id,)
+                    "SELECT * FROM documents WHERE id = ? AND owner = ?", (document_id, owner)
                 ).fetchone()
             return self._to_record(row) if row else None
         except (sqlite3.Error, ValueError, TypeError) as error:
             raise StorageError() from error
 
-    def get_all(self, limit: int, offset: int) -> Tuple[List[DocumentRecord], int]:
+    def get_all(self, limit: int, offset: int, owner="") -> Tuple[List[DocumentRecord], int]:
         """Получить страницу истории и общее число записей."""
         try:
             with self.database.connect() as connection:
-                total = connection.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+                total = connection.execute("SELECT COUNT(*) FROM documents WHERE owner=?", (owner,)).fetchone()[0]
                 rows = connection.execute(
                     """
-                    SELECT * FROM documents
+                    SELECT id, filename, created_at, updated_at, status, neuroslop,
+                           input_tokens, output_tokens, total_tokens, error_code, error_message
+                    FROM documents WHERE owner=?
                     ORDER BY created_at DESC, id DESC
                     LIMIT ? OFFSET ?
                     """,
-                    (limit, offset),
+                    (owner, limit, offset),
                 ).fetchall()
             return [self._to_record(row) for row in rows], total
         except (sqlite3.Error, ValueError, TypeError) as error:
@@ -145,20 +187,9 @@ class DocumentRepository:
         except sqlite3.Error:
             return False
 
-    def _update_status(self, document_id: int, status: DocumentStatus) -> None:
-        """Обновить статус и время изменения записи."""
-        try:
-            with self.database.connect() as connection:
-                connection.execute(
-                    "UPDATE documents SET status = ?, updated_at = ? WHERE id = ?",
-                    (status.value, utc_now().isoformat(), document_id),
-                )
-        except sqlite3.Error as error:
-            raise StorageError() from error
-
     @staticmethod
     def _to_record(row: sqlite3.Row) -> DocumentRecord:
         """Преобразовать SQLite-строку в доменную модель."""
         data = dict(row)
-        data["result"] = json.loads(data["result"]) if data["result"] else None
+        data["result"] = json.loads(data["result"]) if data.get("result") else None
         return DocumentRecord.model_validate(data)
