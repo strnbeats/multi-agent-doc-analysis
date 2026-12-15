@@ -225,3 +225,6 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .venv312/
+
+# Local final verification benchmark checkpoints and reports
+data/final-benchmark/
