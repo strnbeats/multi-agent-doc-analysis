@@ -7,6 +7,11 @@ from pathlib import Path
 import time
 from typing import NamedTuple
 
+from html import escape
+
+from .errors import AppError
+from .ingestion.loader import load_document
+from .literature import arxiv_records, reference_ids, search
 from .api_schemas import DocumentDetail
 from .workspace import HEADER, EMPTY, timeline, downloads
 from .dashboard_api import AnalysisAPI, DashboardError
@@ -119,6 +124,33 @@ def refresh_document(document_id, base_url, *, transport=None, api_key=""):
         return View(int(document_id), str(error))
 
 
+def literature_cards(label, rows):
+    cards = "".join(
+        f'<a class="paper" href="{escape(row["url"])}" target="_blank" rel="noopener noreferrer">'
+        f'<strong>{escape(row["title"])}</strong><span>{escape(row["first_author"])} · '
+        f'{escape(row["url"])} ↗</span></a>' for row in rows
+    )
+    return f'<div class="papers"><small>{escape(label)}</small>{cards}</div>'
+
+
+def find_references(path):
+    if not path:
+        return "Сначала выберите документ."
+    try:
+        ids = reference_ids(load_document(path))
+    except (AppError, OSError):
+        return "Не удалось прочитать документ."
+    if not ids:
+        return "Ссылок с современными идентификаторами arXiv не найдено."
+    records = arxiv_records(ids[:20])
+    label = f"arXiv · получено {len(records)} из {min(len(ids), 20)} записей"
+    if len(ids) > 20:
+        label += f" · всего ID в документе {len(ids)}"
+    if not records:
+        label += " · проверьте ID или повторите запрос позже"
+    return literature_cards(label, records.values())
+
+
 def build_dashboard():
     # Gradio остаётся необязательной зависимостью backend и offline-тестов клиента.
     import gradio as gr
@@ -163,7 +195,7 @@ def build_dashboard():
 
     css = Path(__file__).with_name("dashboard.css").read_text(encoding="utf-8")
     legacy = int(gr.__version__.split(".")[0]) < 6
-    with gr.Blocks(title="Фолио — анализ документов", **({"css": css} if legacy else {})) as demo:
+    with gr.Blocks(title="arXivариус — анализ документов", **({"css": css} if legacy else {})) as demo:
         gr.HTML(HEADER)
         with gr.Row(elem_id="desk"):
             with gr.Column(scale=4, min_width=305, elem_id="sidebar"):
@@ -199,6 +231,21 @@ def build_dashboard():
                         summary_output = gr.Markdown()
                     with gr.Tab("Факты"):
                         fact_output = gr.Textbox(label="Первичная проверка анализа и сводки", lines=12, interactive=False)
+                    with gr.Tab("Источники"):
+                        gr.Markdown("Поиск по названию в Crossref или по ID в arXiv. "
+                                    "Совпадение в выдаче требует проверки.")
+                        with gr.Row():
+                            query = gr.Textbox(label="Название или arXiv ID", placeholder="1706.03762",
+                                               scale=4, max_lines=1)
+                            find = gr.Button("Найти", variant="primary", scale=1, min_width=100)
+                        references = gr.Button("Найти ссылки arXiv из выбранного файла")
+                        gr.Markdown("При поиске отправляется введённый запрос. Для файла в arXiv "
+                                    "уйдут только первые 20 уникальных ID.")
+                        papers = gr.HTML()
+                        for event in (find.click, query.submit):
+                            event(lambda q: literature_cards(*search(q)), inputs=query, outputs=papers)
+                        references.click(find_references, inputs=file_input, outputs=papers)
+                        file_input.change(lambda: "", outputs=papers)
                     with gr.Tab("Токены"):
                         token_output = gr.JSON(label="Общий расход")
                         agent_output = gr.JSON(label="Расход по агентам")

@@ -71,3 +71,14 @@ footer {display:none!important}
 #desk,#workspace-main{margin:0!important;padding:0!important}
 #source{min-height:120px}
 }
+.mast .identity {font:700 30px Georgia,serif;letter-spacing:-1px;color:#0c5144}
+#sidebar,#track,#results {box-shadow:0 6px 22px #143d3010}
+#submit-doc {background:linear-gradient(110deg,#105543,#147b64);color:white}
+#source:hover {border-color:#126755;background:#edf7f1}
+.no-report span {max-width:380px}
+.papers {display:grid;gap:10px;margin-top:12px}
+.papers small,.paper span {font-size:13px;color:#47675e}
+.papers .paper {display:grid;gap:6px;overflow-wrap:anywhere;border-radius:12px;
+ padding:15px 18px;background:#f4f9f6;color:#124d42;text-decoration:none;border:1px solid #dce8df}
+.papers .paper:hover,.papers .paper:focus-visible {border-color:#126755;background:#edf7f1}
+@media(max-width:540px){.mast .identity{font-size:25px}.mast-label{display:none}}

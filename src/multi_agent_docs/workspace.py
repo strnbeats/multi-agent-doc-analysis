@@ -14,7 +14,7 @@ HEADER = """<div class="mast"><div class="identity">
 <rect width="40" height="40" rx="11" fill="#106855"/>
 <path d="M10 28V12L27 8V24L10 28Z" fill="#b9efb2"/><path d="M15 31V15L31 12V28L15 31Z" fill="white"/>
 <path d="M19 19l9-2m-9 6 6-1" stroke="#106855" stroke-width="1.7"/></svg>
-<span>Фолио</span></div><span class="mast-label">Анализ документов</span></div>"""
+<span>arXivариус</span></div><span class="mast-label">Анализ документов и проверка источников</span></div>"""
 
 EMPTY = """<div class="no-report"><svg width="130" height="108" viewBox="0 0 130 108" fill="none" aria-hidden="true">
 <ellipse cx="62" cy="93" rx="49" ry="6" fill="#e1ebe5"/>
@@ -24,7 +24,7 @@ EMPTY = """<div class="no-report"><svg width="130" height="108" viewBox="0 0 130
 <path d="M55 29l22 2m-23 10 34 3m-35 6 34 3m-35 6 19 2" stroke-linecap="round" stroke-width="3"/>
 <circle cx="92" cy="69" r="15" fill="#ebf8ce" stroke="#186d5b" stroke-width="3"/>
 <path d="M103 80l11 12" stroke="#186d5b" stroke-width="5" stroke-linecap="round"/></g></svg>
-<strong>Здесь появится отчёт</strong><span>Загрузите документ или откройте готовый анализ из истории.</span></div>"""
+<strong>Здесь появится отчёт</strong><span>Выберите файл и запустите анализ. Ссылки на статьи можно проверить во вкладке «Источники».</span></div>"""
 
 
 def timeline(events=(), status="", filename=""):
