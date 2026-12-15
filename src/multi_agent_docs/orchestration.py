@@ -23,6 +23,7 @@ from .agents.final_verification import (
 from .agents.report_repair import repair_report
 from .errors import PipelineError
 from .llm.client import RetryingLLM
+from .progress import fragment, stage
 from .models import DocumentMetadata, FactCheckResult, TokenUsage
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ class WorkflowState(TypedDict):
 
 
 def prepare_document(state: WorkflowState):
+    fragment(0, len(state["chunks"]))
     """Начать новый проход и проверить подготовленные исходные фрагменты."""
     if not state["text"].strip():
         raise PipelineError("Документ не содержит текста")
@@ -160,6 +162,11 @@ def _unique(values: Iterable[str]) -> list[str]:
 
 def reduce_results(state: WorkflowState):
     """Объединить анализы и проверки после обработки всех фрагментов."""
+    with stage("Reduce"):
+        return _reduce_results(state)
+
+
+def _reduce_results(state):
     started = perf_counter()
     partials = state["chunk_results"]
     expected = [(c["chunk_id"], c["token_count"]) for c in state["chunks"]]
@@ -287,6 +294,7 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
 
     def analyze_chunk(state, index):
         logger.info("Обработка фрагмента %d/%d", index + 1, len(state["chunks"]))
+        fragment(index + 1, len(state["chunks"]))
         chunk = state["chunks"][index]
         partial = chunk_graph.invoke(
             _agent_state(chunk["text"], state, TokenUsage())

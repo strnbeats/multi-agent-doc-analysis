@@ -1,3 +1,4 @@
+from typing import Literal
 from contextlib import asynccontextmanager
 import logging
 from secrets import compare_digest
@@ -5,7 +6,7 @@ from pathlib import Path
 import tempfile
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
@@ -23,6 +24,7 @@ from .bootstrap import create_analysis_service
 from .errors import AppError, DocumentTooLargeError, QueueFullError, StorageError, UnsupportedFormatError
 from .ingestion.metadata import detect_file_type
 from .models import NeuroslopResult, TokenCount
+from .reports import MIME, export_report
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -124,6 +126,7 @@ def _detail(record) -> DocumentDetail:
         )
         neuroslop = NeuroslopResult.model_validate(fact_check["neuroslop"])
     return DocumentDetail(
+        progress=stored.get("progress", []),
         id=record.id,
         filename=record.filename,
         created_at=record.created_at,
@@ -305,3 +308,13 @@ def get_document(document_id: int, request: Request):
             detail={"code": "not_found", "message": "Анализ не найден"},
         )
     return _detail(record)
+
+
+@app.get("/documents/{document_id}/export/{fmt}", dependencies=document_auth, tags=["documents"])
+def download_report(document_id: int, fmt: Literal["pdf", "docx"], request: Request):
+    """Сформировать отчёт в памяти после проверки владельца."""
+    record = get_document(document_id, request)
+    if not record.results:
+        raise HTTPException(409, detail={"code": "not_ready", "message": "Отчёт ещё не готов"})
+    return Response(export_report(record, fmt), media_type=MIME[fmt],
+                    headers={"Content-Disposition": f'attachment; filename="analysis-{document_id}.{fmt}"'})

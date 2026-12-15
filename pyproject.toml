@@ -16,6 +16,8 @@ dependencies = [
     "langgraph>=0.2,<2",
     "markdown-it-py>=3,<5",
     "pydantic>=2.8,<3",
+    "reportlab>=4.4,<5",
+    "font-roboto==0.0.1",
     "pypdf>=5,<7",
     "python-docx>=1.2,<2",
     "python-dotenv>=1,<2",
@@ -40,3 +42,6 @@ where = ["src"]
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.setuptools.package-data]
+multi_agent_docs = ["dashboard.css"]

@@ -4,6 +4,7 @@ import logging
 from time import perf_counter
 
 from .config import Settings
+from .progress import stage
 from .graph import app, chunk_app, synthesis_app
 from .ingestion.chunking import count_document_tokens, split_document
 from .ingestion.loader import load_document
@@ -31,15 +32,16 @@ def run_document(
     if llm is None:
         llm = MockLLMClient() if settings.app_mode == "mock" else get_default_client()
     llm = RetryingLLM(llm)
-    metadata = get_document_metadata(file_path)
-    text = load_document(file_path)
-    source_tokens = count_document_tokens(text, llm, settings.max_document_tokens)
-    chunks = split_document(
-        text,
-        llm,
-        settings.chunk_target_tokens,
-        settings.chunk_overlap_tokens,
-    )
+    with stage("Prepare"):
+        metadata = get_document_metadata(file_path)
+        text = load_document(file_path)
+        source_tokens = count_document_tokens(text, llm, settings.max_document_tokens)
+        chunks = split_document(
+            text,
+            llm,
+            settings.chunk_target_tokens,
+            settings.chunk_overlap_tokens,
+        )
 
     logger.info("Подготовка документа, фрагментов %d, %.3f с", len(chunks), perf_counter() - started)
     initial_state: WorkflowState = {

@@ -12,6 +12,7 @@ from ..errors import AppError, PipelineError
 from ..ingestion.loader import validate_document
 from ..llm.client import LLMClient, get_default_client
 from ..models import DocumentRecord, PipelineResult
+from ..progress import Progress
 from ..runner import run_document
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ class AnalysisService:
         self.llm_factory = llm_factory
         self._queue: Queue[Optional[Tuple[int, Path]]] = Queue()
         self._stop = Event()
+        self._active = None
         self._worker: Optional[Thread] = None
 
     def initialize(self) -> None:
@@ -103,7 +105,11 @@ class AnalysisService:
 
     def get_document(self, document_id: int, owner="") -> Optional[DocumentRecord]:
         """Вернуть одну запись истории."""
-        return self.repository.get_by_id(document_id, owner)
+        record = self.repository.get_by_id(document_id, owner)
+        active = self._active
+        if record and record.status == "running" and active and active[0] == document_id:
+            record.result = {"progress": active[1].snapshot()}
+        return record
 
     def list_documents(self, limit: int, offset: int, owner="") -> Tuple[List[DocumentRecord], int]:
         """Вернуть страницу истории анализов."""
@@ -127,9 +133,13 @@ class AnalysisService:
             document_id, file_path = item
             started = perf_counter()
             try:
+                progress = Progress()
+                self._active = (document_id, progress)
                 self.repository.mark_running(document_id)
-                output = self.runner(str(file_path), self.llm_factory(), self.settings)
+                with progress.track():
+                    output = self.runner(str(file_path), self.llm_factory(), self.settings)
                 result = {
+                    "progress": progress.snapshot(),
                     "analysis": output.analysis,
                     "summary": output.summary,
                     "fact_check": output.fact_check.model_dump(),
@@ -160,12 +170,13 @@ class AnalysisService:
                 error = PipelineError()
                 self._safe_fail(document_id, error.code, error.public_message)
             finally:
+                self._active = None
                 self._cleanup(document_id, file_path)
                 self._queue.task_done()
 
     def _safe_fail(self, document_id: int, code: str, message: str) -> None:
         """Попытаться сохранить ошибку, не завершая worker."""
         try:
-            self.repository.fail(document_id, code, message)
+            self.repository.fail(document_id, code, message, progress=self._active[1].snapshot())
         except AppError:
             logger.exception("Could not persist failure for analysis %s", document_id)

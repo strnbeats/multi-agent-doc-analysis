@@ -343,7 +343,9 @@ def repair_report(result, sources, config):
             edit = _literal_edit(body, targets, review)
             if edit is None:
                 count_document_tokens(prompt, llm, budget)
-                raw = ask_tracked(llm, result["token_usage"], "Final Repair", prompt, _SYSTEM).strip()
+                from ..progress import stage
+                with stage("Final Repair"):
+                    raw = ask_tracked(llm, result["token_usage"], "Final Repair", prompt, _SYSTEM).strip()
                 candidate = _apply_proposal(raw, body, appendix, targets, sources)
             else:
                 candidate = edit + appendix
