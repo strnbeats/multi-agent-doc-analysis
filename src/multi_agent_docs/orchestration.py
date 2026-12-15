@@ -26,6 +26,7 @@ from .errors import PipelineError, DocumentTooLargeError
 from .ingestion.chunking import count_document_tokens
 from .llm.client import RetryingLLM
 from .progress import fragment, stage
+from .routing import requires_synthesis, simple_statement
 from .models import DocumentMetadata, FactCheckResult, TokenUsage
 
 logger = logging.getLogger(__name__)
@@ -287,6 +288,25 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
     """Собрать управляющий граф из существующих специализированных графов."""
 
     def run_single_document(state: WorkflowState, config):
+        options = config["configurable"]
+        text = state["text"]
+        if (options.get("adaptive_routing") and simple_statement(text)
+                and "source_tokens" in options
+                and options.get("review_budget", 0) >= 2 * options["source_tokens"]):
+            # Reuse the guarded Analyzer → Fact Checker subgraph and its usage.
+            partial = chunk_graph.invoke(_agent_state(text, state, TokenUsage()))
+            check = partial["fact_check"]
+            if requires_synthesis(text, partial["analysis"], check):
+                logger.info("Упрощённая обработка отменена, требуется синтез")
+                return synthesize_document({**state, **_result_fields(partial)}, config)
+            # There are no generated claims in these two fields. Their entire
+            # contents are the single original statement, including punctuation.
+            with stage("Verbatim"):
+                logger.info("Дословная справка по одному утверждению")
+                result = {**partial, "summary": text, "final": text}
+            sources = [{"chunk_id": "chunk_0001", "text": text}]
+            result["final_review"] = check_report(result, sources, text)
+            return _result_fields(result)
         # Проверка короткого документа получает исходник без обрезки и strip().
         result = single_graph.invoke(
             _agent_state(state["text"], state, TokenUsage())

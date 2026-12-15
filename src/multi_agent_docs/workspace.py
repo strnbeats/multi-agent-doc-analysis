@@ -4,7 +4,7 @@ from html import escape
 
 from .reports import MIME, export_report
 
-STAGES = {"Summary Check": "Сверка сводки", "Prepare": "Подготовка", "Analyzer": "Анализ", "Summary": "Сводка",
+STAGES = {"Verbatim": "Дословная справка", "Summary Check": "Сверка сводки", "Prepare": "Подготовка", "Analyzer": "Анализ", "Summary": "Сводка",
           "Fact Checker": "Фактчек", "Reduce": "Сведение", "Final": "Отчёт",
           "Final Verification": "Проверка", "Final Repair": "Правка"}
 DEFAULT = ["Analyzer", "Summary", "Fact Checker", "Final", "Final Verification"]
@@ -31,6 +31,10 @@ def timeline(events=(), status="", filename=""):
     order = list(DEFAULT)
     if any(e.chunk for e in events):
         order = ["Analyzer", "Fact Checker", "Reduce", "Summary", "Summary Check", "Final", "Final Verification"]
+    if any(e.stage == "Verbatim" for e in events):
+        order = ["Analyzer", "Fact Checker", "Verbatim", "Final Verification"]
+    elif any(e.stage == "Summary Check" for e in events) and not any(e.chunk for e in events):
+        order = ["Analyzer", "Fact Checker", "Summary", "Summary Check", "Final", "Final Verification"]
     if any(e.stage == "Final Repair" for e in events):
         order.append("Final Repair")
     last = events[-1] if events else None

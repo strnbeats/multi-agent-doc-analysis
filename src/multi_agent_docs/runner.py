@@ -73,6 +73,7 @@ def run_document(
         config={
             "recursion_limit": max(25, len(chunks) + 10),
             "configurable": {
+                "adaptive_routing": settings.adaptive_routing,
                 "chunk_workers": settings.chunk_workers,
                 "reduction_budget": settings.reduction_context_tokens - 4096,
                 "final_repair_enabled": settings.final_repair_enabled,

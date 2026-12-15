@@ -10,7 +10,7 @@ from ..errors import DocumentTooLargeError
 from ..ingestion.chunking import count_document_tokens
 from ._verification import json_payload
 from .final import warning_appendix
-from .final_evidence import MISMATCH, _terms, literal_disagreement, sentences
+from .final_evidence import MISMATCH, _terms, is_label, literal_disagreement, sentences
 from .final_facts import canonical, stem, tokens, values
 from .final_verification import (
     PARTIAL,
@@ -271,6 +271,11 @@ def _grounded_rewording(previous, current, quotes):
 
 
 def _safe_edit(before, after, targets, source):
+    def labels(text):
+        return [(i, line) for i, line in enumerate(text.splitlines()) if is_label(line)]
+
+    if labels(before) != labels(after):
+        return False
     old, new = sentences(before), sentences(after)
     if len(new) != len(old) or old == new or _layout(before) != _layout(after):
         return False

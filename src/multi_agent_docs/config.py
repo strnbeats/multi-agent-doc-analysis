@@ -38,6 +38,7 @@ class Settings:
     max_pending_jobs: int = 32
     max_job_attempts: int = 1
     reduction_context_tokens: int = 32768
+    adaptive_routing: bool = True
 
     def __post_init__(self) -> None:
         """Проверить согласованность настроек после создания."""
@@ -66,6 +67,7 @@ class Settings:
 
         return cls(
             api_keys=json.loads(os.getenv("API_KEYS") or "{}"),
+            adaptive_routing=os.getenv("ADAPTIVE_ROUTING", "true").lower() in {"1", "true", "yes"},
             reduction_context_tokens=_int_setting("REDUCTION_CONTEXT_TOKENS", 32768),
             max_pending_jobs=_int_setting("MAX_PENDING_JOBS", 32),
             max_job_attempts=_int_setting("MAX_JOB_ATTEMPTS", 1),
