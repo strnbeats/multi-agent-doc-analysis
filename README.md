@@ -119,8 +119,11 @@ UI отправляет один `POST /analyze`, показывает ID и о�
 Для длинного документа проверяется полный исходник или выборка из него.
 Частичная сверка всегда даёт `needs_review`, невозможность сверки — `not_evaluated`.
 
-При подтверждаемом числовом расхождении возможна одна правка с повторной
-проверкой. Отключить её можно через `FINAL_REPAIR_ENABLED=false`. Для длинных
+Final Verification сверяет предложения отчёта с оригиналом и проверяет ссылки
+на фрагменты и цитаты. Для `no_flags` требуется полный охват. Если подтверждена
+ошибка и доступен весь исходник, возможны до трёх правок. Каждая проходит
+повторную сверку. При сбое или новом замечании остаётся последняя принятая
+версия. Отключить правки можно через `FINAL_REPAIR_ENABLED=false`. Для длинных
 документов укажите доступный контекст в `FINAL_REVIEW_CONTEXT_TOKENS`
 (по умолчанию 32 768). Временные сбои запроса допускают до двух повторов.
 Подробнее — в
@@ -200,7 +203,8 @@ make check
 Проверки независимости первичного и итогового фактчека и отображения качества:
 
 ```bash
-.venv/bin/python -m pytest tests/test_final_review.py tests/test_dashboard_api.py tests/test_dashboard_final_review.py
+.venv/bin/python -m pytest tests/test_final_review.py tests/test_final_verification.py tests/test_report_repair.py
+.venv/bin/python -m pytest tests/test_dashboard_api.py tests/test_dashboard_final_review.py
 ```
 
 Проверка привязки предупреждения к компонентам Gradio требует установленного

@@ -88,9 +88,9 @@ def run_document(
         final_review=FinalReview.model_validate(review) if review is not None else None,
     )
     logger.info(
-        "Анализ завершён, качество %s, повторов %d, исправлений %d, токенов %d, всего %.3f с",
+        "Анализ завершён, качество %s, повторов %d, запуск правки %s, токенов %d, всего %.3f с",
         output.final_review.status if output.final_review else "not_evaluated", llm.retries,
-        int("Final Repair" in output.token_usage.by_agent), output.token_usage.total_tokens,
+        "Final Repair" in output.token_usage.by_agent, output.token_usage.total_tokens,
         perf_counter() - started,
     )
     return output

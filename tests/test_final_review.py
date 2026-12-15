@@ -120,7 +120,8 @@ def test_final_review_requires_explicit_lists(tmp_path, settings, repaired):
     assert result.final and result.fact_check.doubtful_claims == []
     assert result.token_usage.by_agent["Fact Checker"].total_tokens == 30
     assert result.token_usage.by_agent["Final Verification"].total_tokens == 60
-    assert result.final_review.status == ("no_flags" if repaired else "not_evaluated")
+    # Восстановление пропущенного списка не доказывает, что сверка состоялась.
+    assert result.final_review.status == "not_evaluated"
     assert result.final_review.verification_summary
 
 

@@ -227,3 +227,6 @@ __marimo__/
 .venv312/
 data/*.db.worker*
 evaluation/runs/
+
+# Local final verification benchmark checkpoints and reports
+data/final-benchmark/
