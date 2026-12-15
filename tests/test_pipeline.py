@@ -64,7 +64,7 @@ def test_pipeline_reduces_multiple_chunks(tmp_path: Path, settings, monkeypatch,
     llm = FlakyLLM()
     result = run_document(str(path), llm, chunk_settings)
     assert result.token_usage.by_agent["Analyzer"].total_tokens == 8 * 15
-    assert result.token_usage.by_agent["Fact Checker"].total_tokens == 9 * 15
+    assert result.token_usage.by_agent["Fact Checker"].total_tokens == 10 * 15
     assert "фрагмента 2/8" in caplog.text and "повторов 2" in caplog.text
     assert "один два три" not in caplog.text and result.final not in caplog.text
     assert result.analysis

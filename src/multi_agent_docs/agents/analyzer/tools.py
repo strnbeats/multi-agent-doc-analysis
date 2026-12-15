@@ -26,3 +26,15 @@ def invalid_quotes(source, text):
     """Найти неподтверждённые выдержки независимо от выбора инструмента моделью."""
     quotes = [next(x for x in m.groups() if x is not None) for m in QUOTES.finditer(text)]
     return [q for q, valid in zip(quotes, verify_quotes(source, quotes)["matches"]) if not valid]
+
+
+def locate_quotes(analysis: str, source: str) -> str:
+    """Указать первое точное совпадение в извлечённом тексте, нумерация с 1."""
+    def locate(match):
+        quote = next(x for x in match.groups() if x is not None)
+        start = source.find(quote)
+        if not quote.strip() or start < 0:
+            return match.group() + " [нет точного совпадения]"
+        return f"{match.group()} [симв. {start + 1}–{start + len(quote)}]"
+
+    return QUOTES.sub(locate, analysis)

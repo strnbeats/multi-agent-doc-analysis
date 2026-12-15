@@ -70,6 +70,14 @@ class Meter:
         self.scan(text, "input")
         return self.client.count_tokens(text)
 
+    def tool_turn(self, request):
+        self.calls += 1
+        self.scan(request.model_dump_json(), "input")
+        answer = self.client.tool_turn(request)
+        self.tokens += answer.usage.total_tokens
+        self.scan(answer.message.model_dump_json(), "answer")
+        return answer
+
     def ask(self, prompt, *, system_prompt=""):
         self.calls += 1
         self.scan(prompt + system_prompt, "input")

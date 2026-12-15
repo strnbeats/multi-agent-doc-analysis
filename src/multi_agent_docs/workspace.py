@@ -4,7 +4,7 @@ from html import escape
 
 from .reports import MIME, export_report
 
-STAGES = {"Prepare": "Подготовка", "Analyzer": "Анализ", "Summary": "Сводка",
+STAGES = {"Summary Check": "Сверка сводки", "Prepare": "Подготовка", "Analyzer": "Анализ", "Summary": "Сводка",
           "Fact Checker": "Фактчек", "Reduce": "Сведение", "Final": "Отчёт",
           "Final Verification": "Проверка", "Final Repair": "Правка"}
 DEFAULT = ["Analyzer", "Summary", "Fact Checker", "Final", "Final Verification"]
@@ -30,7 +30,7 @@ EMPTY = """<div class="no-report"><svg width="130" height="108" viewBox="0 0 130
 def timeline(events=(), status="", filename=""):
     order = list(DEFAULT)
     if any(e.chunk for e in events):
-        order = ["Analyzer", "Fact Checker", "Reduce", "Summary", "Final", "Final Verification"]
+        order = ["Analyzer", "Fact Checker", "Reduce", "Summary", "Summary Check", "Final", "Final Verification"]
     if any(e.stage == "Final Repair" for e in events):
         order.append("Final Repair")
     last = events[-1] if events else None

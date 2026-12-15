@@ -37,9 +37,12 @@ class Settings:
     api_keys: dict[str, str] = field(default_factory=dict, repr=False)
     max_pending_jobs: int = 32
     max_job_attempts: int = 1
+    reduction_context_tokens: int = 32768
 
     def __post_init__(self) -> None:
         """Проверить согласованность настроек после создания."""
+        if self.reduction_context_tokens <= 4096:
+            raise ValueError("REDUCTION_CONTEXT_TOKENS должен превышать резерв 4096")
         keys = self.api_keys
         if not isinstance(keys, dict) or any(
             not isinstance(user, str) or not user.strip() or not isinstance(key, str)
@@ -63,6 +66,7 @@ class Settings:
 
         return cls(
             api_keys=json.loads(os.getenv("API_KEYS") or "{}"),
+            reduction_context_tokens=_int_setting("REDUCTION_CONTEXT_TOKENS", 32768),
             max_pending_jobs=_int_setting("MAX_PENDING_JOBS", 32),
             max_job_attempts=_int_setting("MAX_JOB_ATTEMPTS", 1),
             app_mode=os.getenv("APP_MODE", "real").lower(),

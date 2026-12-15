@@ -175,7 +175,7 @@ def test_legacy_result_without_review_is_accepted():
     assert result.final_review is None
 
 
-@pytest.mark.parametrize("timeout, expected_tokens", [(None, 150), ("short", 150), ("long", 300)])
+@pytest.mark.parametrize("timeout, expected_tokens", [(None, 150), ("short", 150), ("long", 270)])
 def test_final_review_survives_storage_and_api(monkeypatch, settings, timeout, expected_tokens):
     attempts = []
     if timeout == "long":

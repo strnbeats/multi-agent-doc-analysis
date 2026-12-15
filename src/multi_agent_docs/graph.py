@@ -9,6 +9,8 @@ from .agent_contracts import (
 from .agents.analyzer import analyzer
 from .agents.fact_checker import fact_checker
 from .agents.final import final_agent
+from .agents.final_evidence import select_sources
+from .progress import stage
 from .agents.final_verification import (
     PROVIDER_ERRORS,
     empty_review,
@@ -116,7 +118,39 @@ chunk_app = _compile(
     [("analyzer", "fact_checker")],
 )
 
+def summarize_and_check(state, config):
+    """Проверить общую сводку до Final, сохранив замечания всех частей."""
+    generated = summary(state)
+    state = {**state, **generated}
+    opts = config["configurable"]
+    usage = state["token_usage"]
+    primary = state["fact_check"]
+    flags = list(primary["doubtful_claims"])
+    conflicts = list(primary["contradictions"])
+    description = primary["verification_summary"]
+    with stage("Summary Check"):
+        budget = opts.get("review_budget", 0)
+        source = state["text"]
+        if budget > 0:
+            budget -= state["llm"].count_tokens(state["summary"])
+        if opts.get("source_tokens", budget + 1) > budget:
+            parts, _ = select_sources(state["source_chunks"], state["summary"], budget)
+            source = "\n\n".join(part["text"] for part in parts)
+            description += (" Сводка проверена выборочно." if source else " Недостаточно контекста для проверки сводки.")
+        if source:
+            checked = fact_checker(dict(text=source, analysis="", summary=state["summary"],
+                                        llm=state["llm"], token_usage=usage))
+            usage = checked["token_usage"]
+            review = checked["fact_check"]
+            description += " Сводка: " + review["verification_summary"]
+            flags.extend("Сводка: " + item for item in review["doubtful_claims"])
+            conflicts.extend("Сводка: " + item for item in review["contradictions"])
+    return {"summary": state["summary"], "fact_check": dict(primary, verification_summary=description,
+                               doubtful_claims=flags, contradictions=conflicts),
+            "token_usage": usage}
+
+
 synthesis_app = _compile(
-    [("summary", summary), ("final", final_agent)],
+    [("summary", summarize_and_check), ("final", final_agent)],
     [("summary", "final")],
 )

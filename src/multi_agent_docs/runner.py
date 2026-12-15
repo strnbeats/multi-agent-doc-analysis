@@ -4,6 +4,7 @@ import logging
 from time import perf_counter
 
 from .config import Settings
+from .agents.analyzer.tools import locate_quotes
 from .progress import stage
 from .graph import app, chunk_app, synthesis_app
 from .ingestion.chunking import count_document_tokens, split_document
@@ -73,6 +74,7 @@ def run_document(
             "recursion_limit": max(25, len(chunks) + 10),
             "configurable": {
                 "chunk_workers": settings.chunk_workers,
+                "reduction_budget": settings.reduction_context_tokens - 4096,
                 "final_repair_enabled": settings.final_repair_enabled,
                 "source_tokens": source_tokens,
                 # Запас на инструкции, служебные поля и ответ модели.
@@ -82,7 +84,7 @@ def run_document(
     )
     review = result.get("final_review")
     output = PipelineResult(
-        analysis=result["analysis"],
+        analysis=locate_quotes(result["analysis"], text),
         summary=result["summary"],
         fact_check=FactCheckResult.model_validate(result["fact_check"]),
         final=result["final"],
