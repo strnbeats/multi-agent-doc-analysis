@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import logging
+import re
 from time import perf_counter
 from typing import Any, Dict, Iterable, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from .agents.final_evidence import select_sources
-from .agents.final_verification import check_report, source_budget
+from .agents.final_evidence import EvidenceIndex, batches, select_sources
+from .agents.final_verification import (
+    PARTIAL,
+    PROVIDER_ERRORS,
+    check_appendix,
+    check_report,
+    source_budget,
+    verify_final,
+)
 from .agents.report_repair import repair_report
 from .errors import PipelineError
-from .llm.client import RetryingLLM, TransientLLMError
 from .models import DocumentMetadata, FactCheckResult, TokenUsage
-
 
 logger = logging.getLogger(__name__)
 
@@ -213,25 +219,43 @@ def _review_long_document(state, result, config):
         result["final_review"] = check_report(result, sources, result["final"])
         return sources
 
-    sources, references = select_sources(state["chunks"], result["final"], budget)
-    logger.info("Выборочная проверка, фрагментов %d из %d", len(sources), len(state["chunks"]))
-    if not sources:
+    # Для выборки источники зависят от пакета. Весь отчёт уже не может
+    # получить no_flags, но сохраняем результаты всех удачных пакетов.
+    notes, doubts, conflicts, references = [], [], [], []
+    index = EvidenceIndex(state["chunks"], budget)
+    for offset, _, part in batches(result["final"]):
+        sources, links = select_sources(state["chunks"], part, budget, index=index)
+        if not sources:
+            continue
+        checked = verify_final({**result, "source_chunks": sources, "final": part})
+        result["token_usage"] = checked["token_usage"]
+        review = checked["final_review"]
+        if not any(review.values()):
+            continue
+        references.append(f"С утверждения {offset+1}: {links}")
+        notes.append(review["verification_summary"])
+        for key, target in (("doubtful_claims", doubts), ("contradictions", conflicts)):
+            for flag in review[key]:
+                head, sep, body = flag.partition(" — ")
+                if offset and head.startswith("№"):
+                    head = _global_numbers(head, offset)
+                target.append(head + sep + body)
+    if not notes:
         result["final_review"] = {
             "status": "not_evaluated", "doubtful_claims": [], "contradictions": [],
-            "verification_summary": "Не удалось подобрать фрагменты в пределах контекста.",
+            "verification_summary": "Итоговая проверка недоступна или нет фрагментов в пределах контекста.",
         }
         return
+    result["final_review"] = {
+        "status": "needs_review", "verification_summary": " ".join(_unique(notes)),
+        "doubtful_claims": [f"{PARTIAL} Подбор по совпадениям: " + ". ".join(references), *_unique(doubts)],
+        "contradictions": _unique(conflicts),
+    }
+    check_appendix(result, result["final_review"])
 
-    instruction = (
-        "Дана только часть документа. Сопоставь утверждения с фрагментами, "
-        "укажи их идентификаторы в замечаниях. Проверь расхождения между частями. "
-        "Отсутствие сведений в выборке не доказывает ошибку отчёта.\n"
-    )
-    review = check_report(result, sources, instruction + result["final"])
-    if review["status"] != "not_evaluated":
-        review["doubtful_claims"].insert(0, "Частичная проверка. Подбор по совпадениям: " + references)
-        review["status"] = "needs_review"
-    result["final_review"] = review
+
+def _global_numbers(head, offset):
+    return re.sub(r"(^|» и )№(\d+) «", lambda m: f"{m[1]}№{int(m[2])+offset} «", head)
 
 
 def build_document_graph(single_graph, chunk_graph, synthesis_graph):
@@ -244,7 +268,9 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
         )
         if (result["final_review"]["status"] == "not_evaluated"
                 and "Final Verification" not in result["token_usage"].by_agent):
-            result["final_review"]["verification_summary"] = "Недостаточно контекста для итоговой проверки."
+            result["final_review"]["verification_summary"] = (
+                "Итоговая проверка недоступна. Недостаточно контекста или не удалось оценить размер отчёта."
+            )
         repair_report(result, result["source_chunks"], config)
         return _result_fields(result)
 
@@ -281,23 +307,14 @@ def build_document_graph(single_graph, chunk_graph, synthesis_graph):
         synthesis_state["analysis"] = state["analysis"]
         synthesis_state["fact_check"] = state["fact_check"]
         result = synthesis_graph.invoke(synthesis_state)
-        llm = state["llm"]
-        received = TokenUsage()
-        if isinstance(llm, RetryingLLM):
-            llm.received = received
         try:
             sources = _review_long_document(state, result, config)
-        except TransientLLMError:
-            if received.by_agent:
-                result["token_usage"].add("Final Verification", received)
+        except PROVIDER_ERRORS:
             result["final_review"] = {
                 "status": "not_evaluated", "doubtful_claims": [], "contradictions": [],
-                "verification_summary": "Итоговая проверка недоступна после повторных запросов.",
+                "verification_summary": "Итоговая проверка недоступна.",
             }
             return _result_fields(result)
-        finally:
-            if isinstance(llm, RetryingLLM):
-                llm.received = None
         if sources:
             repair_report(result, sources, config)
         return _result_fields(result)

@@ -10,6 +10,7 @@ from .agents.analyzer import analyzer
 from .agents.fact_checker import fact_checker
 from .agents.final import final_agent
 from .agents.final_verification import (
+    PROVIDER_ERRORS,
     empty_review,
     mark_needs_review,
     mark_no_flags,
@@ -20,8 +21,6 @@ from .agents.final_verification import (
 )
 from .agents.summary import summary
 from .errors import PipelineError
-from .llm.client import RetryingLLM, TransientLLMError
-from .models import TokenUsage
 
 __all__ = [
     "State",
@@ -61,29 +60,12 @@ def prepare_sources(state: SourceInput) -> SourceOutput:
 
 
 def _verify_short(state, config):
-    llm = state["llm"]
-    if not isinstance(llm, RetryingLLM):
-        return _verify_with_budget(state, config)
-
-    # Сохранить отчёт и стоимость полученных ответов при исчерпании повторов.
-    received = TokenUsage()
-    llm.received = received
-    try:
-        return _verify_with_budget(state, config)
-    except TransientLLMError:
-        usage = state["token_usage"].model_copy(deep=True)
-        usage.add("Final Verification", received)
-        return empty_review(usage)
-    finally:
-        llm.received = None
-
-
-def _verify_with_budget(state, config):
     options = config["configurable"]
-    if "review_budget" in options:
-        size = options["source_tokens"]
-        if size >= options["review_budget"] or size > source_budget(state, options):
+    try:
+        if "review_budget" in options and options["source_tokens"] > source_budget(state, options):
             return empty_review(state["token_usage"])
+    except PROVIDER_ERRORS:
+        return empty_review(state["token_usage"])
     return verify_report(state)
 
 
