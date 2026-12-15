@@ -18,9 +18,9 @@ def missing(text, patterns):
     return [p for p in patterns if not re.search(r"(?<!\d)(?:" + p + r")(?!\d)", body)]
 
 
-def collect(root):
-    cases = json.loads(CASES.read_text(encoding="utf-8"))
-    digest = hashlib.sha256(CASES.read_bytes()).hexdigest()
+def collect(root, cases_file=CASES):
+    cases = json.loads(cases_file.read_text(encoding="utf-8"))
+    digest = hashlib.sha256(cases_file.read_bytes()).hexdigest()
     data = {}
     models = set()
     for version in ("before", "after"):
@@ -91,8 +91,8 @@ def blind(root, records):
             write_csv(path, forms)
 
 
-def main(root):
-    records = list(collect(root))
+def main(root, cases_file=CASES):
+    records = list(collect(root, cases_file))
     write_csv(root / "results.csv", records)
     blind(root, records)
     table = []
@@ -115,4 +115,6 @@ def main(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    main(parser.parse_args().root)
+    parser.add_argument("--cases", type=Path, default=CASES)
+    args = parser.parse_args()
+    main(args.root, args.cases)
