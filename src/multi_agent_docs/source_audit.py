@@ -141,3 +141,28 @@ def review_source(pages, client, mode, audit=None):
     return list({(item.page, normalize(item.quote).casefold(), item.other_page,
                   normalize(item.other_quote or "").casefold()): item
                  for item in findings}.values())
+
+
+def main():
+    """Audit the original PDF and print findings with physical page numbers."""
+    import argparse
+    from pathlib import Path
+
+    from .llm.client import get_default_client
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("pdf", type=Path)
+    parser.add_argument("--mode", choices=("single", "graph"), default="graph")
+    args = parser.parse_args()
+    pages = pdf_pages(args.pdf)
+    if not any(pages.values()):
+        parser.error("The PDF has no extractable text")
+    audit = SourceAudit(TokenUsage())
+    issues = review_source(pages, get_default_client(), args.mode, audit)
+    print(json.dumps({"issues": [i.model_dump() for i in issues], "pages": len(pages),
+                      "calls": audit.calls, "usage": audit.usage.model_dump()},
+                     ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

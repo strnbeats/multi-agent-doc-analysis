@@ -1,0 +1,20 @@
+{
+  "gan": [
+    {"id":"linear-regression","pages":[1],"anchor":"straight relapse","expected":"Некорректная подмена термина linear regression."},
+    {"id":"mse","pages":[7],"anchor":"squared blunder","expected":"Неверная расшифровка MSE. В том же PDF корректно указано Mean Squared Error."},
+    {"id":"input-image","pages":[2,3],"anchor":"info picture","expected":"Искажённое обозначение входного изображения в описании подгонки."},
+    {"id":"error-rate","pages":[7],"anchor":"blunder rate","expected":"Подмена технического термина error rate в разделе результатов."},
+    {"id":"cgd-drop","pages":[1],"anchor":"Compositional Angle Drop","expected":"Некорректная расшифровка CGD. На стр. 6 указано Compositional Gradient Descent."},
+    {"id":"cgd-plummet","pages":[1],"anchor":"Compositional Slope Plummet","expected":"Та же подмена CGD в другом месте."},
+    {"id":"cgd-plunge","pages":[2],"anchor":"Compositional Angle Plunge","expected":"Та же подмена CGD в другом месте."}
+  ],
+  "education":[
+    {"id":"ref1","pages":[19],"anchor":"2102.09365","expected":"Неверное авторство. На arXiv указаны Owoc, Sawicka и Weichbroth."},
+    {"id":"ref4","pages":[19],"anchor":"2206.03220","expected":"Неверное авторство. На arXiv указаны Chaudhry, Cukurova и Luckin."},
+    {"id":"ref5","pages":[19],"anchor":"2112.01242","expected":"Неверное авторство. На arXiv указаны Perez-Ortiz, Novak, Bulathwela и Shawe-Taylor."},
+    {"id":"ref11","pages":[20],"anchor":"2305.00280","expected":"Неверное авторство. На arXiv указан один автор, Cecilia Ka Yuk Chan."},
+    {"id":"ref12","pages":[20],"anchor":"2301.08826","expected":"Неверное авторство. На arXiv указаны Shaik и соавторы."},
+    {"id":"ref13","pages":[20],"anchor":"2309.17421","expected":"Иная статья и иные авторы. Этот ID ведёт к The Dawn of LMMs."},
+    {"id":"ref15","pages":[20],"anchor":"2009.11100","expected":"Неверное авторство. На arXiv указаны Jessica Van Brummelen и Phoebe Lin."}
+  ]
+}
