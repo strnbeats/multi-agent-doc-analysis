@@ -26,9 +26,9 @@ class MockLLMClient:
                 },
                 ensure_ascii=False,
             )
-        elif "итоговый результат" in prompt.lower():
+        elif "краткое содержание" in prompt.lower() or "сожми" in prompt.lower():
             content = "Итоговый mock-результат анализа."
-        elif "краткое содержание" in prompt.lower():
+        elif "краткое содержание" in prompt.lower() or "сожми" in prompt.lower():
             content = "Краткое mock-содержание документа."
         elif "объедини" in prompt.lower() or "сведи" in prompt.lower():
             content = "Объединённый mock-результат."
